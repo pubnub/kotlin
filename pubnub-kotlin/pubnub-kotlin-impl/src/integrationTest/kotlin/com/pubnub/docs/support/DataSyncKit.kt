@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.function.Executable
 import java.time.Duration
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.concurrent.Callable
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -268,8 +267,8 @@ object DataSyncKit {
     }
 
     /**
-     * The page says `expiresAt` is the creation time plus the class TTL, rounded up to the start of the next whole UTC day, and
-     * that an update never refreshes it. The timestamps are ISO 8601 text.
+     * The page says `expiresAt` is the creation time plus the class TTL, set once at creation (documentation PR 1077 removed
+     * the old "rounded up to the next whole UTC day" claim, the service never rounded). The timestamps are ISO 8601 text.
      */
     @JvmStatic
     fun assertExpiry(
@@ -278,12 +277,10 @@ object DataSyncKit {
         ttlDays: Long,
     ) {
         val target = Instant.parse(createdAt).plus(Duration.ofDays(ttlDays))
-        val nextDay = target.truncatedTo(ChronoUnit.DAYS).plus(Duration.ofDays(1))
-        val expires = Instant.parse(expiresAt)
-        val onTheDot = target == target.truncatedTo(ChronoUnit.DAYS)
-        assertTrue(
-            expires == nextDay || (onTheDot && expires == target),
-            "expiresAt $expiresAt is not the creation time $createdAt plus $ttlDays days rounded up to the next day $nextDay",
+        assertEquals(
+            target,
+            Instant.parse(expiresAt),
+            "expiresAt $expiresAt is not the creation time $createdAt plus $ttlDays days",
         )
     }
 

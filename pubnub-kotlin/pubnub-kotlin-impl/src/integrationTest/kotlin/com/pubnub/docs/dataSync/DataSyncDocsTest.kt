@@ -1437,7 +1437,7 @@ class DataSyncDocsTest {
         assertEquals(412, error.statusCode, "the page says a stale eTag fails with 412")
     }
 
-    /** Not a sample: the page says `expiresAt` is the creation time plus the class TTL (31 days for the product class) rounded up to a day. */
+    /** Not a sample: the page says `expiresAt` is the creation time plus the class TTL (31 days for the product class). */
     @Test
     @Order(49)
     fun expiresAtOfAProductFollowsTheClassTtl(clients: LiveClients) {
@@ -1446,7 +1446,7 @@ class DataSyncDocsTest {
         DataSyncKit.assertExpiry(product.createdAt, product.expiresAt, 31)
     }
 
-    /** Not a sample: the page says the built in User class keeps an object for 30 days, with the same rounding. */
+    /** Not a sample: the page says the built in User class keeps an object for 30 days. */
     @Test
     @Order(59)
     fun expiresAtOfAUserFollowsTheBuiltInTtl(clients: LiveClients) {

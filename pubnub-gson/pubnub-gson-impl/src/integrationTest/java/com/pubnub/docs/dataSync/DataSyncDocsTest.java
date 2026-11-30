@@ -1329,7 +1329,7 @@ class DataSyncDocsTest {
         assertEquals(412, error.getStatusCode(), "the page says a stale eTag fails with 412");
     }
 
-    /** Not a sample: the page says {@code expiresAt} is the creation time plus the class TTL (31 days for the product class) rounded up to a day. */
+    /** Not a sample: the page says {@code expiresAt} is the creation time plus the class TTL (31 days for the product class). */
     @Test
     @Order(49)
     void expiresAtOfAProductFollowsTheClassTtl(LiveClients clients) throws Exception {
@@ -1338,7 +1338,7 @@ class DataSyncDocsTest {
         DataSyncKit.assertExpiry(product.getCreatedAt(), product.getExpiresAt(), 31);
     }
 
-    /** Not a sample: the page says the built in User class keeps an object for 30 days, with the same rounding. */
+    /** Not a sample: the page says the built in User class keeps an object for 30 days. */
     @Test
     @Order(59)
     void expiresAtOfAUserFollowsTheBuiltInTtl(LiveClients clients) throws Exception {
