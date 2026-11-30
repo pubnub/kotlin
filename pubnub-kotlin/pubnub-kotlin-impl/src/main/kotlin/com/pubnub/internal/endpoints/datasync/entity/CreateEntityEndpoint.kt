@@ -70,7 +70,7 @@ class CreateEntityEndpoint internal constructor(
     override fun createResponse(input: Response<EntityEnvelope<PNDataSyncEntity>>): PNDataSyncCreateEntityResult {
         return input.body()!!.let {
             PNDataSyncCreateEntityResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

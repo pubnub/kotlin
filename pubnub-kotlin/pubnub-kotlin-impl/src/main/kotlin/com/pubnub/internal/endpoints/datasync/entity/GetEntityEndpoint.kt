@@ -55,7 +55,7 @@ class GetEntityEndpoint internal constructor(
     override fun createResponse(input: Response<EntityEnvelope<PNDataSyncEntity>>): PNDataSyncGetEntityResult {
         return input.body()!!.let {
             PNDataSyncGetEntityResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

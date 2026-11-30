@@ -223,18 +223,22 @@ public class DataSyncUserIntegrationTest extends BaseIntegrationTest {
         payload.put("hobby", "poetry");
 
         // create
-        server.dataSync().createUser(entityClassVersion)
+        final PNDataSyncCreateUserResult created = server.dataSync().createUser(entityClassVersion)
                 .userId(userId)
                 .status("active")
                 .payload(payload)
                 .sync();
 
         try {
+            // The result status is the HTTP status code; the response body carries no `status`.
+            assertEquals(201, created.getStatus());
+
             // getAll -> the created user is present
             final PNDataSyncGetUsersResult getAllResult = server.dataSync().getUsers()
                     .limit(100)
                     .sync();
             assertNotNull(getAllResult);
+            assertEquals(200, getAllResult.getStatus());
             assertTrue(getAllResult.getData().stream().anyMatch(u -> userId.equals(u.getId())));
 
             // patch -> replace /status
@@ -243,10 +247,13 @@ public class DataSyncUserIntegrationTest extends BaseIntegrationTest {
             );
             final PNDataSyncUpdateUserResult patchResult = server.dataSync().updateUser(userId, operations)
                     .sync();
+            assertEquals(200, patchResult.getStatus());
             assertEquals("inactive", patchResult.getData().getStatus());
 
             // get reflects the patched status
-            assertEquals("inactive", server.dataSync().getUser(userId).sync().getData().getStatus());
+            final PNDataSyncGetUserResult afterPatch = server.dataSync().getUser(userId).sync();
+            assertEquals(200, afterPatch.getStatus());
+            assertEquals("inactive", afterPatch.getData().getStatus());
 
             // update -> full replace of status + payload
             final Map<String, Object> newPayload = payload("Bob", "bob@example.com");

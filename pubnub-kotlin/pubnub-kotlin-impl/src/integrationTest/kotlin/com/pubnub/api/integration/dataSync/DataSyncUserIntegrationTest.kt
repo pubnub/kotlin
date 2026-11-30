@@ -296,7 +296,7 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
             name = "Doe",
             type = "Admin"
         )
-        server.dataSync.createUser(
+        val created = server.dataSync.createUser(
             classVersion = classVersion,
             userId = userId,
             status = "active",
@@ -304,10 +304,14 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
         ).sync()
 
         try {
+            // The result status is the HTTP status code; the response body carries no `status`.
+            Assert.assertEquals(201, created.status)
+
             // getAll -> the created user is present
             val getAllResult = server.dataSync.getUsers(
                 limit = 100,
             ).sync()
+            Assert.assertEquals(200, getAllResult.status)
             Assert.assertTrue(getAllResult.data.any { it.id == userId })
 
             // patch -> replace /status
@@ -317,10 +321,13 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
                     PNJsonPatchOperation(op = "replace", path = "/status", value = "inactive"),
                 ),
             ).sync()
+            Assert.assertEquals(200, patchResult.status)
             Assert.assertEquals("inactive", patchResult.data.status)
 
             // get reflects the patched status
-            Assert.assertEquals("inactive", server.dataSync.getUser(userId).sync().data.status)
+            val afterPatch = server.dataSync.getUser(userId).sync()
+            Assert.assertEquals(200, afterPatch.status)
+            Assert.assertEquals("inactive", afterPatch.data.status)
 
             // update -> full replace of status + payload
             val newPayload = TestUserPayload(username = "Bob", email = "bob@example.com")

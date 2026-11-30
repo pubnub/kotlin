@@ -37,7 +37,7 @@ class UserWriteEndpointsTest : BaseTest() {
     private val itemPath = "/v1/datasync/subkeys/mySubscribeKey/users/u1"
     private val userContentType = "application/vnd.pubnub.objects.user+json;version=1"
     private val jsonPatchContentType = "application/json-patch+json"
-    private val userBody = """{"status":200,"data":{"id":"u1"}}"""
+    private val userBody = """{"data":{"id":"u1"}}"""
     private val operations = listOf(PNJsonPatchOperation(op = "replace", path = "/status", value = "inactive"))
 
     @Test
@@ -125,8 +125,7 @@ class UserWriteEndpointsTest : BaseTest() {
         }
     }
 
-    // --- set* is an upsert (PUT create-or-replace). Stub bodies are local on purpose: the shared `userBody`
-    // carries a body `status`, which the live service does not send.
+    // --- set* is an upsert (PUT create-or-replace).
 
     @Test
     fun set_returns_http_201_status_when_created() {

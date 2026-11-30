@@ -71,7 +71,7 @@ class CreateMembershipEndpoint internal constructor(
     ): PNDataSyncCreateMembershipResult {
         return input.body()!!.let {
             PNDataSyncCreateMembershipResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

@@ -20,7 +20,7 @@ class GetRelationshipsEndpointTest : BaseTest() {
     private fun stubList() {
         stubFor(
             get(urlPathEqualTo(path)).willReturn(
-                aResponse().withBody("""{"status":200,"data":[]}"""),
+                aResponse().withBody("""{"data":[]}"""),
             ),
         )
     }

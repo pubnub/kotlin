@@ -38,7 +38,7 @@ class EntityWriteEndpointsTest : BaseTest() {
     private val itemPath = "/v1/datasync/subkeys/mySubscribeKey/entities/e1"
     private val entityContentType = "application/vnd.pubnub.objects.entity+json;version=1"
     private val jsonPatchContentType = "application/json-patch+json"
-    private val entityBody = """{"status":200,"data":{"id":"e1"}}"""
+    private val entityBody = """{"data":{"id":"e1"}}"""
     private val operations = listOf(PNJsonPatchOperation(op = "replace", path = "/status", value = "inactive"))
 
     @Test
@@ -126,8 +126,7 @@ class EntityWriteEndpointsTest : BaseTest() {
         }
     }
 
-    // --- set* is an upsert (PUT create-or-replace). Stub bodies are local on purpose: the shared `entityBody`
-    // carries a body `status`, which the live service does not send.
+    // --- set* is an upsert (PUT create-or-replace).
 
     @Test
     fun set_returns_http_201_status_when_created() {

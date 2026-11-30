@@ -39,7 +39,7 @@ class MembershipWriteEndpointsTest : BaseTest() {
     private val itemPath = "/v1/datasync/subkeys/mySubscribeKey/memberships/m1"
     private val membershipContentType = "application/vnd.pubnub.objects.membership+json;version=1"
     private val jsonPatchContentType = "application/json-patch+json"
-    private val entityBody = """{"status":200,"data":{"id":"m1"}}"""
+    private val entityBody = """{"data":{"id":"m1"}}"""
 
     @Test
     fun create_posts_to_memberships_with_the_versioned_membership_content_type() {
@@ -117,8 +117,7 @@ class MembershipWriteEndpointsTest : BaseTest() {
         )
     }
 
-    // --- set* is an upsert (PUT create-or-replace). Stub bodies are local on purpose: the shared `entityBody`
-    // carries a body `status`, which the live service does not send.
+    // --- set* is an upsert (PUT create-or-replace).
 
     @Test
     fun set_returns_http_201_status_when_created() {

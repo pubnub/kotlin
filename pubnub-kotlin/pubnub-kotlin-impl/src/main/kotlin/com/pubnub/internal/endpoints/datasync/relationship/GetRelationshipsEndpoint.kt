@@ -90,7 +90,7 @@ class GetRelationshipsEndpoint internal constructor(
     ): PNDataSyncGetRelationshipsResult {
         return input.body()!!.let {
             PNDataSyncGetRelationshipsResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
                 next = PNDataSyncPage(
                     cursor = it.meta?.nextCursor,

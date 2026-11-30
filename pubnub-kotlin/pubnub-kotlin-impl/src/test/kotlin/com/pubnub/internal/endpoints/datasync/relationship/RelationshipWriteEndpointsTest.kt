@@ -40,7 +40,7 @@ class RelationshipWriteEndpointsTest : BaseTest() {
     private val itemPath = "/v1/datasync/subkeys/mySubscribeKey/relationships/r1"
     private val relationshipContentType = "application/vnd.pubnub.objects.relationship+json;version=1"
     private val jsonPatchContentType = "application/json-patch+json"
-    private val entityBody = """{"status":200,"data":{"id":"r1"}}"""
+    private val entityBody = """{"data":{"id":"r1"}}"""
 
     @Test
     fun create_posts_to_relationships_with_the_versioned_relationship_content_type() {
@@ -140,8 +140,7 @@ class RelationshipWriteEndpointsTest : BaseTest() {
         )
     }
 
-    // --- set* is an upsert (PUT create-or-replace). Stub bodies are local on purpose: the shared `entityBody`
-    // carries a body `status`, which the live service does not send.
+    // --- set* is an upsert (PUT create-or-replace).
 
     @Test
     fun set_returns_http_201_status_when_created() {

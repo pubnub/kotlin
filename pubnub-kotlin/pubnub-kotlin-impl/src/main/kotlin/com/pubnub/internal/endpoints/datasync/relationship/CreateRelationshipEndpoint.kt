@@ -74,7 +74,7 @@ class CreateRelationshipEndpoint internal constructor(
     ): PNDataSyncCreateRelationshipResult {
         return input.body()!!.let {
             PNDataSyncCreateRelationshipResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

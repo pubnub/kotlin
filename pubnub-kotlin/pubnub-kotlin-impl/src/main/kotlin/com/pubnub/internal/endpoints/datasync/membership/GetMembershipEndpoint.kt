@@ -55,7 +55,7 @@ class GetMembershipEndpoint internal constructor(
     override fun createResponse(input: Response<EntityEnvelope<PNDataSyncMembership>>): PNDataSyncGetMembershipResult {
         return input.body()!!.let {
             PNDataSyncGetMembershipResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }
