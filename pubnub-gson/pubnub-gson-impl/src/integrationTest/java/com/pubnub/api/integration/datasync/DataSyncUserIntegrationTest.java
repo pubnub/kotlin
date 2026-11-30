@@ -412,4 +412,100 @@ public class DataSyncUserIntegrationTest extends BaseIntegrationTest {
             server.dataSync().removeUser(userId).sync();
         }
     }
+
+    // --- setUser is an upsert (PUT create-or-replace).
+
+    @Test
+    public void setCreatesAnAbsentUserWith201ThenReplacesWith200() throws PubNubException {
+        try {
+            // first set on a fresh id -> creates the user under the built-in Global `User` class
+            final PNDataSyncSetUserResult created = server.dataSync().setUser(userId, entityClassVersion)
+                    .classLevel(PNDataSyncClassLevel.GLOBAL)
+                    .status("active")
+                    .payload(payload("Alice", null))
+                    .sync();
+            assertEquals(201, created.getStatus());
+
+            final PNDataSyncGetUserResult afterCreate = server.dataSync().getUser(userId).sync();
+            assertEquals("User", afterCreate.getData().getClassName());
+            assertEquals("Alice", afterCreate.getData().getPayload().get("username"));
+
+            // second set on the now-existing id -> replaces it in full
+            final PNDataSyncSetUserResult replaced = server.dataSync().setUser(userId, entityClassVersion)
+                    .className("User")
+                    .payload(payload("Bob", null))
+                    .sync();
+            assertEquals(200, replaced.getStatus());
+
+            final PNDataSyncGetUserResult afterReplace = server.dataSync().getUser(userId).sync();
+            assertEquals("User", afterReplace.getData().getClassName());
+            assertEquals("Bob", afterReplace.getData().getPayload().get("username"));
+        } finally {
+            bestEffortRemoveUser(userId);
+        }
+    }
+
+    @Test
+    public void setWithWildcardIfMatchOnAbsentUserThrows412AndCreatesNothing() throws PubNubException {
+        try {
+            server.dataSync().setUser(userId, entityClassVersion)
+                    .payload(payload("Alice", null))
+                    .ifMatch("*")
+                    .sync();
+            fail("Expected a 412 when setting an absent user with ifMatch(\"*\")");
+        } catch (PubNubException e) {
+            assertEquals(412, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_PRECONDITION_FAILED, e.getPubnubError());
+        }
+
+        try {
+            server.dataSync().getUser(userId).sync();
+            fail("Expected a 404: the update-only set must not have created the user");
+        } catch (PubNubException e) {
+            assertEquals(404, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_NOT_FOUND, e.getPubnubError());
+        } finally {
+            bestEffortRemoveUser(userId);
+        }
+    }
+
+    @Test
+    public void setWithMismatchedIdentityOnExistingUserThrows400() throws PubNubException {
+        final PNDataSyncCreateUserResult createResult = server.dataSync().createUser(entityClassVersion)
+                .userId(userId)
+                .payload(payload("Alice", null))
+                .sync();
+        // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and merge
+        // order is unknown; tighten to == 201 once it is merged.
+        assertTrue("create status was " + createResult.getStatus(),
+                createResult.getStatus() == 0 || createResult.getStatus() == 201);
+
+        try {
+            // the stored built-in `User` class is Global; asserting SubKey on replace is a mismatch
+            server.dataSync().setUser(userId, entityClassVersion)
+                    .classLevel(PNDataSyncClassLevel.SUBKEY)
+                    .payload(payload("Bob", null))
+                    .sync();
+            fail("Expected a 400 when setting a user with a mismatched classLevel");
+        } catch (PubNubException e) {
+            assertEquals(400, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_BAD_REQUEST, e.getPubnubError());
+        }
+
+        try {
+            // the rejected set must leave the stored user unchanged
+            final PNDataSyncGetUserResult getResult = server.dataSync().getUser(userId).sync();
+            assertEquals("Alice", getResult.getData().getPayload().get("username"));
+        } finally {
+            bestEffortRemoveUser(userId);
+        }
+    }
+
+    private void bestEffortRemoveUser(String id) {
+        try {
+            server.dataSync().removeUser(id).sync();
+        } catch (PubNubException ignored) {
+            // already deleted / never created
+        }
+    }
 }

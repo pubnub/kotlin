@@ -95,7 +95,7 @@ class DataSyncMembershipsMain {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced membership ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted membership ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end

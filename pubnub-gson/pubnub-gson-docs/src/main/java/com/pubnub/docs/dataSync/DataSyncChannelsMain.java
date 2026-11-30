@@ -83,7 +83,7 @@ public class DataSyncChannelsMain extends SnippetBase {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced channel " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted channel " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });

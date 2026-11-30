@@ -95,6 +95,13 @@ class DataSyncErrorMappingTest : BaseTest() {
 
         assertEquals(PubNubError.DATASYNC_PRECONDITION_FAILED, e.pubnubError)
         assertEquals("DS-0300", e.dataSyncErrorCode())
+        // With PUT-as-upsert a 412 also means "set* with a non-blank ifMatch on an absent id", so the message must
+        // cover both causes, not only an ETag mismatch.
+        assertEquals(
+            "DataSync precondition failed: the resource changed since it was read, or it does not exist. " +
+                "See the exception message for the DS-xxxx code and details.",
+            e.pubnubError?.message,
+        )
     }
 
     @Test

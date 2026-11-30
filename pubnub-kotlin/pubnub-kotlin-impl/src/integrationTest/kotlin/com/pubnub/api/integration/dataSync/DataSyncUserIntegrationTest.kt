@@ -955,6 +955,155 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
         }
     }
 
+    // --- setUser is an upsert: PUT creates an absent id (201) and replaces a live one (200).
+
+    @Test
+    fun setCreatesAnAbsentUserWith201ThenReplacesWith200() {
+        try {
+            val created = server.dataSync.setUser(
+                userId = userId,
+                classVersion = classVersion,
+                status = "active",
+                payload = TestUserPayload(username = "Alice", email = "alice@example.com"),
+            ).sync()
+            Assert.assertEquals(201, created.status)
+            Assert.assertEquals(userId, created.data.id)
+
+            // read back: created under the built-in User class
+            val read = server.dataSync.getUser(userId).sync()
+            Assert.assertEquals("User", read.data.className)
+            Assert.assertEquals("Alice", read.data.payload?.get("username"))
+
+            val replaced = server.dataSync.setUser(
+                userId = userId,
+                classVersion = classVersion,
+                status = "archived",
+                payload = TestUserPayload(username = "Bob", email = "bob@example.com"),
+            ).sync()
+            Assert.assertEquals(200, replaced.status)
+            Assert.assertEquals("archived", replaced.data.status)
+            Assert.assertEquals("Bob", replaced.data.payload?.get("username"))
+        } finally {
+            removeUserQuietly(userId)
+        }
+    }
+
+    @Test
+    fun setWithWildcardIfMatchOnAbsentUserThrows412AndCreatesNothing() {
+        try {
+            assertDataSyncError(412, PubNubError.DATASYNC_PRECONDITION_FAILED) {
+                server.dataSync.setUser(userId = userId, classVersion = classVersion, ifMatch = "*").sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) { server.dataSync.getUser(userId).sync() }
+        } finally {
+            removeUserQuietly(userId)
+        }
+    }
+
+    @Test
+    fun setWithMismatchedIdentityOnExistingUserThrows400() {
+        val createResult = server.dataSync.createUser(
+            classVersion = classVersion,
+            userId = userId,
+            status = "active",
+            payload = TestUserPayload(username = "Alice", email = "alice@example.com"),
+        ).sync()
+        // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and merge
+        // order is unknown; tighten to `== 201` once it is merged.
+        Assert.assertTrue(createResult.status in setOf(0, 201))
+
+        try {
+            // the stored user is the built-in User; asserting a subclass on replace is a class change -> 400
+            assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
+                server.dataSync.setUser(
+                    userId = userId,
+                    classVersion = classVersion,
+                    status = "overwritten",
+                    payload = TestUserPayload(username = "Carol", email = "carol@example.com"),
+                    className = SUBCLASS,
+                ).sync()
+            }
+            val current = server.dataSync.getUser(userId).sync()
+            Assert.assertEquals("User", current.data.className)
+            Assert.assertEquals("active", current.data.status)
+            Assert.assertEquals(createResult.data.eTag, current.data.eTag)
+        } finally {
+            removeUserQuietly(userId)
+        }
+    }
+
+    @Test
+    fun setUserWithNonGlobalClassLevelAndNoClassNameThrows400() {
+        // creating without className falls back to the Global built-in User, so a SubKey level is rejected
+        try {
+            assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
+                server.dataSync.setUser(
+                    userId = userId,
+                    classVersion = classVersion,
+                    classLevel = PNDataSyncClassLevel.SUBKEY,
+                ).sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) { server.dataSync.getUser(userId).sync() }
+        } finally {
+            removeUserQuietly(userId)
+        }
+    }
+
+    @Test
+    fun setUserWithBlankIfMatchOnAbsentIdCreatesWith201() {
+        // a blank If-Match parses to "no precondition" server-side, so the upsert may create
+        try {
+            val created = server.dataSync.setUser(userId = userId, classVersion = classVersion, ifMatch = "").sync()
+            Assert.assertEquals(201, created.status)
+            Assert.assertEquals(userId, server.dataSync.getUser(userId).sync().data.id)
+        } finally {
+            removeUserQuietly(userId)
+        }
+    }
+
+    @Test
+    fun setUserPermissionsDependOnWhetherItCreatesOrReplaces() {
+        val client = createAuthorizedClient()
+        val authorizedUUID = client.configuration.userId.value
+
+        try {
+            // update-only token on an absent id: creating needs `create` -> 403 (it used to be 404)
+            grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.user(name = userId, update = true))
+            assertDataSyncError(403, PubNubError.DATASYNC_ACCESS_DENIED) {
+                client.dataSync.setUser(userId = userId, classVersion = classVersion).sync()
+            }
+
+            // same token with ifMatch = "*" is update-only -> 412 instead of 403
+            assertDataSyncError(412, PubNubError.DATASYNC_PRECONDITION_FAILED) {
+                client.dataSync.setUser(userId = userId, classVersion = classVersion, ifMatch = "*").sync()
+            }
+
+            // a `create` token creates it -> 201
+            grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.user(name = userId, create = true))
+            val created = client.dataSync.setUser(userId = userId, classVersion = classVersion).sync()
+            Assert.assertEquals(201, created.status)
+        } finally {
+            removeUserQuietly(userId)
+        }
+    }
+
+    private fun assertDataSyncError(statusCode: Int, expected: PubNubError, call: () -> Unit) {
+        try {
+            call()
+            Assert.fail("Expected HTTP $statusCode ($expected)")
+        } catch (e: PubNubException) {
+            Assert.assertEquals(statusCode, e.statusCode)
+            Assert.assertEquals(expected, e.pubnubError)
+        }
+    }
+
+    private fun removeUserQuietly(id: String) {
+        try {
+            server.dataSync.removeUser(id).sync()
+        } catch (ignored: PubNubException) {
+        }
+    }
+
     private companion object {
         const val SUBCLASS = "TestSubUser"
     }

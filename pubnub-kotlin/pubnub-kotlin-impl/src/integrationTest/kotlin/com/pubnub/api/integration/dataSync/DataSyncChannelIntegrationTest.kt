@@ -969,6 +969,101 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
         }
     }
 
+    // --- setChannel is an upsert: PUT creates an absent id (201) and replaces a live one (200).
+
+    @Test
+    fun setCreatesAnAbsentChannelWith201ThenReplacesWith200() {
+        try {
+            val created = server.dataSync.setChannel(
+                channelId = channelId,
+                classVersion = classVersion,
+                status = "active",
+                payload = mapOf("name" to "general"),
+                className = SUBCLASS,
+                classLevel = PNDataSyncClassLevel.SUBKEY,
+            ).sync()
+            Assert.assertEquals(201, created.status)
+            Assert.assertEquals(channelId, created.data.id)
+
+            // read back: created under the requested subclass
+            val read = server.dataSync.getChannel(channelId).sync()
+            Assert.assertEquals(SUBCLASS, read.data.className)
+            Assert.assertEquals(PNDataSyncClassLevel.SUBKEY.value, read.data.classLevel)
+
+            val replaced = server.dataSync.setChannel(
+                channelId = channelId,
+                classVersion = classVersion,
+                status = "archived",
+                payload = mapOf("name" to "renamed"),
+                className = SUBCLASS,
+            ).sync()
+            Assert.assertEquals(200, replaced.status)
+            Assert.assertEquals("archived", replaced.data.status)
+            Assert.assertEquals("renamed", replaced.data.payload?.get("name"))
+        } finally {
+            removeChannelQuietly(channelId)
+        }
+    }
+
+    @Test
+    fun setWithWildcardIfMatchOnAbsentChannelThrows412AndCreatesNothing() {
+        try {
+            assertDataSyncError(412, PubNubError.DATASYNC_PRECONDITION_FAILED) {
+                server.dataSync.setChannel(channelId = channelId, classVersion = classVersion, ifMatch = "*").sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) { server.dataSync.getChannel(channelId).sync() }
+        } finally {
+            removeChannelQuietly(channelId)
+        }
+    }
+
+    @Test
+    fun setWithMismatchedIdentityOnExistingChannelThrows400() {
+        val createResult = server.dataSync.createChannel(
+            classVersion = classVersion,
+            channelId = channelId,
+            status = "active",
+        ).sync()
+        // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and merge
+        // order is unknown; tighten to `== 201` once it is merged.
+        Assert.assertTrue(createResult.status in setOf(0, 201))
+
+        try {
+            // the stored channel is the built-in Channel; asserting a subclass on replace is a class change -> 400
+            assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
+                server.dataSync.setChannel(
+                    channelId = channelId,
+                    classVersion = classVersion,
+                    status = "overwritten",
+                    className = SUBCLASS,
+                ).sync()
+            }
+            val current = server.dataSync.getChannel(channelId).sync()
+            Assert.assertEquals("Channel", current.data.className)
+            Assert.assertEquals("active", current.data.status)
+            Assert.assertEquals(createResult.data.eTag, current.data.eTag)
+        } finally {
+            removeChannelQuietly(channelId)
+        }
+    }
+
+    private fun assertDataSyncError(statusCode: Int, expected: PubNubError, call: () -> Unit) {
+        try {
+            call()
+            Assert.fail("Expected HTTP $statusCode ($expected)")
+        } catch (e: PubNubException) {
+            Assert.assertEquals(statusCode, e.statusCode)
+            Assert.assertEquals(expected, e.pubnubError)
+        }
+    }
+
+    private fun removeChannelQuietly(id: String) {
+        try {
+            server.dataSync.removeChannel(id).sync()
+        } catch (ignored: PubNubException) {
+        }
+    }
+
     private companion object {
         const val SUBCLASS = "TestSubChannel"
     }

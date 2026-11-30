@@ -1,6 +1,7 @@
 package com.pubnub.api.integration.dataSync
 
 import com.pubnub.api.PubNub
+import com.pubnub.api.PubNubException
 import com.pubnub.api.enums.PNStatusCategory
 import com.pubnub.api.integration.BaseIntegrationTest
 import com.pubnub.api.models.consumer.PNStatus
@@ -254,6 +255,57 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         Assert.assertEquals("Alice", createLeaf!!.data.payload?.get("username"))
         Assert.assertEquals(userId, deleteLeaf!!.id)
         Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
+    }
+
+    @Test
+    fun setUserOnAbsentIdDeliversCreateThenReplaceDeliversUpdate() {
+        // setUser is an upsert: the create-via-PUT is delivered as CREATE, the following replace as UPDATE
+        val userId = "user-rt-upsert-" + CommonUtils.randomValue()
+        val sawCreate = CountDownLatch(1)
+        val sawUpdate = CountDownLatch(1)
+        var createLeaf: PNSetDataSyncUserEventMessage? = null
+
+        val subscription = server.dataSyncUser(userId).subscription()
+        subscription.onDataSync = { result ->
+            val msg = result.extractedMessage
+            if (msg is PNSetDataSyncUserEventMessage) {
+                when (msg.event) {
+                    PNDataSyncSetEventType.CREATE -> {
+                        createLeaf = msg
+                        sawCreate.countDown()
+                    }
+                    PNDataSyncSetEventType.UPDATE -> sawUpdate.countDown()
+                }
+            }
+        }
+        subscribeAndAwaitConnect(server, subscription)
+
+        try {
+            val created = server.dataSync.setUser(
+                userId = userId,
+                classVersion = classVersion,
+                status = "active",
+                payload = mapOf("username" to "Alice"),
+            ).sync()
+            Assert.assertEquals(201, created.status)
+            server.dataSync.setUser(
+                userId = userId,
+                classVersion = classVersion,
+                status = "archived",
+                payload = mapOf("username" to "Alice Cooper"),
+            ).sync()
+
+            Assert.assertTrue("Expected a create user event from set on an absent id", sawCreate.await(15, TimeUnit.SECONDS))
+            Assert.assertTrue("Expected an update user event from the replace", sawUpdate.await(15, TimeUnit.SECONDS))
+            Assert.assertEquals(userId, createLeaf!!.data.id)
+            Assert.assertEquals("active", createLeaf!!.data.status)
+        } finally {
+            subscription.unsubscribe()
+            try {
+                server.dataSync.removeUser(userId).sync()
+            } catch (ignored: PubNubException) {
+            }
+        }
     }
 
     @Test

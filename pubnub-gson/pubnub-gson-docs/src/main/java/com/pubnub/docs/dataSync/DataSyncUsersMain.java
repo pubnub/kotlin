@@ -83,7 +83,7 @@ public class DataSyncUsersMain extends SnippetBase {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced user " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted user " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });

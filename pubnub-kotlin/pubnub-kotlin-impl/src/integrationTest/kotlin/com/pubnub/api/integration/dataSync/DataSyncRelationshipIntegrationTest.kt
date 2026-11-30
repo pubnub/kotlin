@@ -1179,4 +1179,132 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
         ).sync().token
         client.setToken(token)
     }
+
+    // --- setRelationship is an upsert: PUT creates an absent id (201) and replaces a live one (200).
+
+    @Test
+    fun setCreatesAnAbsentRelationshipWith201ThenReplacesWith200() = withTwoEntities { entityAId, entityBId ->
+        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        try {
+            val created = server.dataSync.setRelationship(
+                relationshipId = relationshipId,
+                classVersion = classVersion,
+                status = "active",
+                payload = TestRelationshipPayload(role = "admin"),
+                entityAId = entityAId,
+                entityBId = entityBId,
+                className = m2mClass,
+            ).sync()
+            Assert.assertEquals(201, created.status)
+            Assert.assertEquals(relationshipId, created.data.id)
+
+            // read back: the creation identity was stored on the right sides and class
+            val read = server.dataSync.getRelationship(relationshipId).sync()
+            Assert.assertEquals(entityAId, read.data.entityAId)
+            Assert.assertEquals(entityBId, read.data.entityBId)
+            Assert.assertEquals(m2mClass, read.data.className)
+
+            val replaced = server.dataSync.setRelationship(
+                relationshipId = relationshipId,
+                classVersion = classVersion,
+                status = "archived",
+                payload = TestRelationshipPayload(role = "member"),
+            ).sync()
+            Assert.assertEquals(200, replaced.status)
+            Assert.assertEquals("archived", replaced.data.status)
+            Assert.assertEquals("member", replaced.data.payload?.get("role"))
+        } finally {
+            removeRelationshipQuietly(relationshipId)
+        }
+    }
+
+    @Test
+    fun setWithWildcardIfMatchOnAbsentRelationshipThrows412AndCreatesNothing() = withTwoEntities { entityAId, entityBId ->
+        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        try {
+            assertDataSyncError(412, PubNubError.DATASYNC_PRECONDITION_FAILED) {
+                server.dataSync.setRelationship(
+                    relationshipId = relationshipId,
+                    classVersion = classVersion,
+                    ifMatch = "*",
+                    entityAId = entityAId,
+                    entityBId = entityBId,
+                    className = m2mClass,
+                ).sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) {
+                server.dataSync.getRelationship(relationshipId).sync()
+            }
+        } finally {
+            removeRelationshipQuietly(relationshipId)
+        }
+    }
+
+    @Test
+    fun setWithMismatchedIdentityOnExistingRelationshipThrows400() = withTwoEntities { entityAId, entityBId ->
+        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val createResult = server.dataSync.createRelationship(
+            entityAId = entityAId,
+            entityBId = entityBId,
+            className = m2mClass,
+            classVersion = classVersion,
+            relationshipId = relationshipId,
+            status = "active",
+        ).sync()
+        // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and merge
+        // order is unknown; tighten to `== 201` once it is merged.
+        Assert.assertTrue(createResult.status in setOf(0, 201))
+
+        try {
+            // sides are compared per side on replace: the same pair with A/B swapped is a mismatch -> 400
+            assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
+                server.dataSync.setRelationship(
+                    relationshipId = relationshipId,
+                    classVersion = classVersion,
+                    status = "overwritten",
+                    entityAId = entityBId,
+                    entityBId = entityAId,
+                ).sync()
+            }
+            val current = server.dataSync.getRelationship(relationshipId).sync()
+            Assert.assertEquals(entityAId, current.data.entityAId)
+            Assert.assertEquals(entityBId, current.data.entityBId)
+            Assert.assertEquals("active", current.data.status)
+            Assert.assertEquals(createResult.data.eTag, current.data.eTag)
+        } finally {
+            removeRelationshipQuietly(relationshipId)
+        }
+    }
+
+    @Test
+    fun setWithoutCreationIdentityOnAbsentRelationshipThrows400() = withTwoEntities { _, _ ->
+        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        try {
+            assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
+                server.dataSync.setRelationship(relationshipId = relationshipId, classVersion = classVersion).sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) {
+                server.dataSync.getRelationship(relationshipId).sync()
+            }
+        } finally {
+            removeRelationshipQuietly(relationshipId)
+        }
+    }
+
+    private fun assertDataSyncError(statusCode: Int, expected: PubNubError, call: () -> Unit) {
+        try {
+            call()
+            Assert.fail("Expected HTTP $statusCode ($expected)")
+        } catch (e: PubNubException) {
+            Assert.assertEquals(statusCode, e.statusCode)
+            Assert.assertEquals(expected, e.pubnubError)
+        }
+    }
+
+    private fun removeRelationshipQuietly(id: String) {
+        try {
+            server.dataSync.removeRelationship(id).sync()
+        } catch (ignored: PubNubException) {
+        }
+    }
 }

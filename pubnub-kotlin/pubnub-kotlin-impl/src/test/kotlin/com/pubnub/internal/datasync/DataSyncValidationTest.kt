@@ -72,6 +72,20 @@ class DataSyncValidationTest : BaseTest() {
     }
 
     @Test
+    fun requireIdNotBlankIfSet_accepts_null_and_non_blank() {
+        null.requireIdNotBlankIfSet()
+        "x".requireIdNotBlankIfSet()
+    }
+
+    @Test
+    fun requireIdNotBlankIfSet_rejects_empty_and_whitespace() {
+        listOf("", " ").forEach { blank ->
+            val e = assertThrows(PubNubException::class.java) { blank.requireIdNotBlankIfSet() }
+            assertEquals(PubNubError.ENTITY_ID_MISSING, e.pubnubError)
+        }
+    }
+
+    @Test
     fun null_className_and_non_blank_sort_still_reach_the_wire() {
         stubFor(get(urlPathEqualTo(usersPath)).willReturn(aResponse().withBody("""{"status":200,"data":[]}""")))
 

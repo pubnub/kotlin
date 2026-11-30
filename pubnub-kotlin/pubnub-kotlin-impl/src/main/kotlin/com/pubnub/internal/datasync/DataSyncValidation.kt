@@ -24,3 +24,13 @@ internal fun String?.requireClassNameNotBlankIfSet() {
         throw PubNubException(PubNubError.ENTITY_CLASS_MISSING)
     }
 }
+
+/**
+ * Rejects an optional id that is set but blank, for example a participant id passed to a `set*` upsert. `null`
+ * stays valid: it means "not sent" (no creation identity, no replace assertion).
+ */
+internal fun String?.requireIdNotBlankIfSet() {
+    if (this != null && isBlank()) {
+        throw PubNubException(PubNubError.ENTITY_ID_MISSING)
+    }
+}

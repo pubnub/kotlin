@@ -83,7 +83,7 @@ public class DataSyncMembershipsMain extends SnippetBase {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced membership " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted membership " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });

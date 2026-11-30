@@ -432,6 +432,108 @@ public class DataSyncChannelIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    // --- setChannel is an upsert (PUT create-or-replace).
+
+    @Test
+    public void setCreatesAnAbsentChannelWith201ThenReplacesWith200() throws PubNubException {
+        try {
+            // first set on a fresh id -> creates the channel under the built-in Global `Channel` class
+            final PNDataSyncSetChannelResult created = server.dataSync().setChannel(channelId, classVersion)
+                    .classLevel(PNDataSyncClassLevel.GLOBAL)
+                    .status("active")
+                    .payload(namePayload("general"))
+                    .sync();
+            assertEquals(201, created.getStatus());
+
+            final PNDataSyncGetChannelResult afterCreate = server.dataSync().getChannel(channelId).sync();
+            assertEquals("Channel", afterCreate.getData().getClassName());
+            assertEquals("general", afterCreate.getData().getPayload().get("name"));
+
+            // second set on the now-existing id -> replaces it in full
+            final PNDataSyncSetChannelResult replaced = server.dataSync().setChannel(channelId, classVersion)
+                    .className("Channel")
+                    .payload(namePayload("random"))
+                    .sync();
+            assertEquals(200, replaced.getStatus());
+
+            final PNDataSyncGetChannelResult afterReplace = server.dataSync().getChannel(channelId).sync();
+            assertEquals("Channel", afterReplace.getData().getClassName());
+            assertEquals("random", afterReplace.getData().getPayload().get("name"));
+        } finally {
+            bestEffortRemoveChannel(channelId);
+        }
+    }
+
+    @Test
+    public void setWithWildcardIfMatchOnAbsentChannelThrows412AndCreatesNothing() throws PubNubException {
+        try {
+            server.dataSync().setChannel(channelId, classVersion)
+                    .payload(namePayload("general"))
+                    .ifMatch("*")
+                    .sync();
+            fail("Expected a 412 when setting an absent channel with ifMatch(\"*\")");
+        } catch (PubNubException e) {
+            assertEquals(412, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_PRECONDITION_FAILED, e.getPubnubError());
+        }
+
+        try {
+            server.dataSync().getChannel(channelId).sync();
+            fail("Expected a 404: the update-only set must not have created the channel");
+        } catch (PubNubException e) {
+            assertEquals(404, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_NOT_FOUND, e.getPubnubError());
+        } finally {
+            bestEffortRemoveChannel(channelId);
+        }
+    }
+
+    @Test
+    public void setWithMismatchedIdentityOnExistingChannelThrows400() throws PubNubException {
+        final PNDataSyncCreateChannelResult createResult = server.dataSync().createChannel(classVersion)
+                .channelId(channelId)
+                .payload(namePayload("general"))
+                .sync();
+        // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and merge
+        // order is unknown; tighten to == 201 once it is merged.
+        assertTrue("create status was " + createResult.getStatus(),
+                createResult.getStatus() == 0 || createResult.getStatus() == 201);
+
+        try {
+            // the stored built-in `Channel` class is Global; asserting SubKey on replace is a mismatch
+            server.dataSync().setChannel(channelId, classVersion)
+                    .classLevel(PNDataSyncClassLevel.SUBKEY)
+                    .payload(namePayload("random"))
+                    .sync();
+            fail("Expected a 400 when setting a channel with a mismatched classLevel");
+        } catch (PubNubException e) {
+            assertEquals(400, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_BAD_REQUEST, e.getPubnubError());
+        }
+
+        try {
+            // the rejected set must leave the stored channel unchanged
+            final PNDataSyncGetChannelResult getResult = server.dataSync().getChannel(channelId).sync();
+            assertEquals("general", getResult.getData().getPayload().get("name"));
+        } finally {
+            bestEffortRemoveChannel(channelId);
+        }
+    }
+
+    private static Map<String, Object> namePayload(String name) {
+        final Map<String, Object> payload = new HashMap<>();
+        payload.put("name", name);
+        return payload;
+    }
+
+    private void bestEffortRemoveChannel(String id) {
+        try {
+            server.dataSync().removeChannel(id).sync();
+        } catch (PubNubException ignored) {
+            // already deleted / never created
+        }
+    }
+
     private void createChannelWithNameAndEmail(String id, String name, String email) throws PubNubException {
         final Map<String, Object> payload = new HashMap<>();
         payload.put("name", name);

@@ -7,6 +7,8 @@ import com.github.tomakehurst.wiremock.client.WireMock.anyUrl
 import com.github.tomakehurst.wiremock.client.WireMock.delete
 import com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
+import com.github.tomakehurst.wiremock.client.WireMock.equalToJson
+import com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath
 import com.github.tomakehurst.wiremock.client.WireMock.patch
 import com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.post
@@ -19,6 +21,7 @@ import com.github.tomakehurst.wiremock.client.WireMock.verify
 import com.pubnub.api.PubNubError
 import com.pubnub.api.PubNubException
 import com.pubnub.api.legacy.BaseTest
+import com.pubnub.api.models.consumer.datasync.PNDataSyncClassLevel
 import com.pubnub.api.models.consumer.datasync.entity.PNJsonPatchOperation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -121,6 +124,119 @@ class ChannelWriteEndpointsTest : BaseTest() {
         assertRejected(PubNubError.JSON_PATCH_OPERATIONS_MISSING) {
             pubnub.dataSync.updateChannel(channelId = "c1", operations = emptyList()).sync()
         }
+    }
+
+    // --- set* is an upsert (PUT create-or-replace). Stub bodies are local on purpose: the shared `channelBody`
+    // carries a body `status`, which the live service does not send.
+
+    @Test
+    fun set_returns_http_201_status_when_created() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withStatus(201).withBody("""{"data":{"id":"c1"}}""")))
+
+        val result = pubnub.dataSync.setChannel(channelId = "c1", classVersion = 1).sync()
+
+        assertEquals(201, result.status)
+    }
+
+    @Test
+    fun set_returns_http_200_status_when_replaced() {
+        // A body `status` must not win over the HTTP status code.
+        stubFor(
+            put(urlPathEqualTo(itemPath))
+                .willReturn(aResponse().withStatus(200).withBody("""{"status":999,"data":{"id":"c1"}}""")),
+        )
+
+        val result = pubnub.dataSync.setChannel(channelId = "c1", classVersion = 1).sync()
+
+        assertEquals(200, result.status)
+    }
+
+    @Test
+    fun set_sends_creation_identity_in_body() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"c1"}}""")))
+
+        pubnub.dataSync.setChannel(
+            channelId = "c1",
+            classVersion = 1,
+            className = "cls-x",
+            classLevel = PNDataSyncClassLevel.SUBKEY,
+        ).sync()
+
+        verify(
+            putRequestedFor(urlPathEqualTo(itemPath))
+                .withRequestBody(matchingJsonPath("$.data.entityClass", equalTo("cls-x")))
+                .withRequestBody(matchingJsonPath("$.data.entityClassLevel", equalTo(PNDataSyncClassLevel.SUBKEY.value))),
+        )
+    }
+
+    @Test
+    fun set_without_creation_identity_sends_no_identity_keys() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"c1"}}""")))
+
+        pubnub.dataSync.setChannel(channelId = "c1", classVersion = 1).sync()
+
+        verify(
+            putRequestedFor(urlPathEqualTo(itemPath))
+                .withRequestBody(equalToJson("""{"data":{"entityClassVersion":1}}""")),
+        )
+    }
+
+    @Test
+    fun set_with_wildcard_if_match_sends_if_match_star() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"c1"}}""")))
+
+        pubnub.dataSync.setChannel(channelId = "c1", classVersion = 1, ifMatch = "*").sync()
+
+        verify(putRequestedFor(urlPathEqualTo(itemPath)).withHeader("If-Match", equalTo("*")))
+    }
+
+    @Test
+    fun blank_className_on_set_throws_and_never_reaches_the_wire() {
+        listOf("", " ").forEach { blank ->
+            assertRejected(PubNubError.ENTITY_CLASS_MISSING) {
+                pubnub.dataSync.setChannel(channelId = "c1", classVersion = 1, className = blank).sync()
+            }
+        }
+    }
+
+    // --- ifMatch characterization (docs-only decision): no local validation on any of the 15 write endpoints.
+    // A null or blank value means "no precondition" server-side; these guard against reintroducing local
+    // rejection. All write endpoints share the same Retrofit @Header path, so one resource is enough.
+
+    @Test
+    fun empty_if_match_is_sent_without_local_error_on_set_update_remove() {
+        assertIfMatchReachesTheWire("")
+    }
+
+    @Test
+    fun whitespace_if_match_is_sent_without_local_error_on_set_update_remove() {
+        assertIfMatchReachesTheWire("  ")
+    }
+
+    @Test
+    fun non_ascii_if_match_fails_locally_and_never_reaches_the_wire() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"c1"}}""")))
+
+        assertThrows(PubNubException::class.java) {
+            pubnub.dataSync.setChannel(channelId = "c1", classVersion = 1, ifMatch = "“abc”").sync()
+        }
+        verify(0, anyRequestedFor(anyUrl()))
+    }
+
+    private fun assertIfMatchReachesTheWire(ifMatch: String) {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"c1"}}""")))
+        stubFor(patch(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"c1"}}""")))
+        stubFor(delete(urlPathEqualTo(itemPath)).willReturn(aResponse().withStatus(200)))
+
+        pubnub.dataSync.setChannel(channelId = "c1", classVersion = 1, ifMatch = ifMatch).sync()
+        pubnub.dataSync.updateChannel(channelId = "c1", operations = operations, ifMatch = ifMatch).sync()
+        pubnub.dataSync.removeChannel(channelId = "c1", ifMatch = ifMatch).sync()
+
+        // The received header value is not asserted: OkHttp trims whitespace-only values to "", and the server
+        // treats both as absent.
+        verify(1, putRequestedFor(urlPathEqualTo(itemPath)))
+        verify(1, patchRequestedFor(urlPathEqualTo(itemPath)))
+        verify(1, deleteRequestedFor(urlPathEqualTo(itemPath)))
     }
 
     private fun assertRejected(

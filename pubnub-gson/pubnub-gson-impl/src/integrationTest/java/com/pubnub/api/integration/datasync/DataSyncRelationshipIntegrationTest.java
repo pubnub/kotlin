@@ -683,6 +683,146 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    // --- setRelationship is an upsert (PUT create-or-replace).
+
+    @Test
+    public void setCreatesAnAbsentRelationshipWith201ThenReplacesWith200() throws PubNubException {
+        final String run = random();
+        final String entityAId = "node-a-" + run;
+        final String entityBId = "node-b-" + run;
+        final String relationshipId = "relationship-" + run;
+        createNode(entityAId);
+        createNode(entityBId);
+
+        try {
+            // first set on a fresh id -> creates the relationship; entityAId + entityBId + className are required
+            final PNDataSyncSetRelationshipResult created = server.dataSync()
+                    .setRelationship(relationshipId, classVersion)
+                    .entityAId(entityAId)
+                    .entityBId(entityBId)
+                    .className(M2M_CLASS)
+                    .status("active")
+                    .payload(rolePayload("admin"))
+                    .sync();
+            assertEquals(201, created.getStatus());
+
+            final PNDataSyncGetRelationshipResult afterCreate = server.dataSync().getRelationship(relationshipId).sync();
+            assertEquals(entityAId, afterCreate.getData().getEntityAId());
+            assertEquals(entityBId, afterCreate.getData().getEntityBId());
+            assertEquals(M2M_CLASS, afterCreate.getData().getClassName());
+            assertEquals("admin", afterCreate.getData().getPayload().get("role"));
+
+            // second set on the now-existing id -> replaces it in full (identity passed again, same side order)
+            final PNDataSyncSetRelationshipResult replaced = server.dataSync()
+                    .setRelationship(relationshipId, classVersion)
+                    .entityAId(entityAId)
+                    .entityBId(entityBId)
+                    .className(M2M_CLASS)
+                    .payload(rolePayload("member"))
+                    .sync();
+            assertEquals(200, replaced.getStatus());
+
+            final PNDataSyncGetRelationshipResult afterReplace = server.dataSync().getRelationship(relationshipId).sync();
+            assertEquals(entityAId, afterReplace.getData().getEntityAId());
+            assertEquals(entityBId, afterReplace.getData().getEntityBId());
+            assertEquals(M2M_CLASS, afterReplace.getData().getClassName());
+            assertEquals("member", afterReplace.getData().getPayload().get("role"));
+        } finally {
+            bestEffortRemoveRelationship(relationshipId);
+            bestEffortRemoveEntity(entityAId);
+            bestEffortRemoveEntity(entityBId);
+        }
+    }
+
+    @Test
+    public void setWithWildcardIfMatchOnAbsentRelationshipThrows412AndCreatesNothing() throws PubNubException {
+        final String run = random();
+        final String entityAId = "node-a-" + run;
+        final String entityBId = "node-b-" + run;
+        final String relationshipId = "relationship-" + run;
+        createNode(entityAId);
+        createNode(entityBId);
+
+        try {
+            try {
+                server.dataSync().setRelationship(relationshipId, classVersion)
+                        .entityAId(entityAId)
+                        .entityBId(entityBId)
+                        .className(M2M_CLASS)
+                        .ifMatch("*")
+                        .sync();
+                fail("Expected a 412 when setting an absent relationship with ifMatch(\"*\")");
+            } catch (PubNubException e) {
+                assertEquals(412, e.getStatusCode());
+                assertEquals(PubNubError.DATASYNC_PRECONDITION_FAILED, e.getPubnubError());
+            }
+
+            try {
+                server.dataSync().getRelationship(relationshipId).sync();
+                fail("Expected a 404: the update-only set must not have created the relationship");
+            } catch (PubNubException e) {
+                assertEquals(404, e.getStatusCode());
+                assertEquals(PubNubError.DATASYNC_NOT_FOUND, e.getPubnubError());
+            }
+        } finally {
+            bestEffortRemoveRelationship(relationshipId);
+            bestEffortRemoveEntity(entityAId);
+            bestEffortRemoveEntity(entityBId);
+        }
+    }
+
+    @Test
+    public void setWithMismatchedIdentityOnExistingRelationshipThrows400() throws PubNubException {
+        final String run = random();
+        final String entityAId = "node-a-" + run;
+        final String entityBId = "node-b-" + run;
+        final String relationshipId = "relationship-" + run;
+        createNode(entityAId);
+        createNode(entityBId);
+
+        try {
+            final PNDataSyncCreateRelationshipResult createResult = server.dataSync()
+                    .createRelationship(entityAId, entityBId, M2M_CLASS, classVersion)
+                    .relationshipId(relationshipId)
+                    .payload(rolePayload("admin"))
+                    .sync();
+            // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and
+            // merge order is unknown; tighten to == 201 once it is merged.
+            assertTrue("create status was " + createResult.getStatus(),
+                    createResult.getStatus() == 0 || createResult.getStatus() == 201);
+
+            try {
+                // sides are compared per side on replace: the same pair with swapped sides is a mismatch
+                server.dataSync().setRelationship(relationshipId, classVersion)
+                        .entityAId(entityBId)
+                        .entityBId(entityAId)
+                        .className(M2M_CLASS)
+                        .payload(rolePayload("member"))
+                        .sync();
+                fail("Expected a 400 when setting a relationship with swapped sides");
+            } catch (PubNubException e) {
+                assertEquals(400, e.getStatusCode());
+                assertEquals(PubNubError.DATASYNC_BAD_REQUEST, e.getPubnubError());
+            }
+
+            // the rejected set must leave the stored relationship unchanged
+            final PNDataSyncGetRelationshipResult getResult = server.dataSync().getRelationship(relationshipId).sync();
+            assertEquals(entityAId, getResult.getData().getEntityAId());
+            assertEquals(entityBId, getResult.getData().getEntityBId());
+            assertEquals("admin", getResult.getData().getPayload().get("role"));
+        } finally {
+            bestEffortRemoveRelationship(relationshipId);
+            bestEffortRemoveEntity(entityAId);
+            bestEffortRemoveEntity(entityBId);
+        }
+    }
+
+    private static Map<String, Object> rolePayload(String role) {
+        final Map<String, Object> payload = new HashMap<>();
+        payload.put("role", role);
+        return payload;
+    }
+
     private void grantAndAuthenticate(com.pubnub.api.java.PubNub client, String authorizedUUID, TokenGrant... grants) throws PubNubException {
         final String token = server.grantToken(60)
                 .authorizedUserId(new UserId(authorizedUUID))

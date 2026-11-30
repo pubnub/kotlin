@@ -11,6 +11,8 @@ import com.pubnub.api.models.consumer.datasync.relationship.PNDataSyncSetRelatio
 import com.pubnub.api.retry.RetryableEndpointGroup
 import com.pubnub.internal.EndpointCore
 import com.pubnub.internal.PubNubImpl
+import com.pubnub.internal.datasync.requireClassNameNotBlankIfSet
+import com.pubnub.internal.datasync.requireIdNotBlankIfSet
 import com.pubnub.internal.logging.LoggerManager
 import com.pubnub.internal.logging.PNLogger
 import com.pubnub.internal.models.server.datasync.SetRelationshipRequest
@@ -29,6 +31,9 @@ class SetRelationshipEndpoint internal constructor(
     private val status: String?,
     private val payload: Any?,
     private val ifMatch: String?,
+    private val entityAId: String?,
+    private val entityBId: String?,
+    private val className: String?,
 ) : EndpointCore<EntityEnvelope<PNDataSyncRelationship>, PNDataSyncSetRelationshipResult>(pubnub), SetRelationship {
     private val log: PNLogger = LoggerManager.instance.getLogger(pubnub.logConfig, this::class.java)
 
@@ -37,6 +42,9 @@ class SetRelationshipEndpoint internal constructor(
         if (relationshipId.isBlank()) {
             throw PubNubException(PubNubError.ENTITY_ID_MISSING)
         }
+        entityAId.requireIdNotBlankIfSet()
+        entityBId.requireIdNotBlankIfSet()
+        className.requireClassNameNotBlankIfSet()
     }
 
     override fun doWork(queryParams: HashMap<String, String>): Call<EntityEnvelope<PNDataSyncRelationship>> {
@@ -48,7 +56,10 @@ class SetRelationshipEndpoint internal constructor(
                         "classVersion" to classVersion,
                         "status" to (status ?: ""),
                         "payload" to (payload ?: ""),
-                        "ifMatch" to (ifMatch ?: "")
+                        "ifMatch" to (ifMatch ?: ""),
+                        "entityAId" to (entityAId ?: ""),
+                        "entityBId" to (entityBId ?: ""),
+                        "className" to (className ?: "")
                     ),
                     operation = this::class.simpleName
                 ),
@@ -65,6 +76,9 @@ class SetRelationshipEndpoint internal constructor(
                             relationshipClassVersion = classVersion,
                             status = status,
                             payload = payload,
+                            relationshipClass = className,
+                            entityAId = entityAId,
+                            entityBId = entityBId,
                         ),
                 ),
             ifMatch = ifMatch,
@@ -72,15 +86,14 @@ class SetRelationshipEndpoint internal constructor(
         )
     }
 
+    // The response body carries no `status`; report the HTTP code instead (201 created, 200 replaced).
     override fun createResponse(
         input: Response<EntityEnvelope<PNDataSyncRelationship>>,
     ): PNDataSyncSetRelationshipResult {
-        return input.body()!!.let {
-            PNDataSyncSetRelationshipResult(
-                status = it.status,
-                data = it.data,
-            )
-        }
+        return PNDataSyncSetRelationshipResult(
+            status = input.code(),
+            data = input.body()!!.data,
+        )
     }
 
     override fun operationType(): PNOperationType = PNOperationType.PNSetRelationshipOperation
