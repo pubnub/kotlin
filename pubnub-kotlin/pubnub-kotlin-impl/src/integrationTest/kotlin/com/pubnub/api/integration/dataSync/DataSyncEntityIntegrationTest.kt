@@ -601,16 +601,6 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
     }
 
     @Test
-    fun getAllBlankEntityClassThrows() {
-        try {
-            server.dataSync.getEntities("").sync()
-            Assert.fail("Expected validation to reject a blank entityClass")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_CLASS_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
     fun getAllWithFilterSortLimitAndCursor() {
         // The shared keyset only has a definition for the pre-provisioned `entityClass` (TestUser), so
         // seed within that class. filter/sort operate on the *payload properties* that the class marks

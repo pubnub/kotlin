@@ -108,39 +108,24 @@ class RelationshipWriteEndpointsTest : BaseTest() {
     }
 
     @Test
-    fun create_whitespace_className_throws_and_never_reaches_the_wire() {
-        // Regression guard: the create className guard is `isBlank()`, not `isEmpty()`, so a whitespace-only
-        // className must throw before any request is built. Pins the isBlank contract that a bare `""` IT
-        // would not catch if the guard were ever downgraded to isEmpty().
+    fun blank_entityIds_on_create_are_sent_to_the_server_as_is() {
+        // No local check: the server rejects a blank entityAId / entityBId with HTTP 400 / DS-0004.
         stubFor(post(urlPathEqualTo(collectionPath)).willReturn(aResponse().withBody(entityBody)))
 
-        assertThrows(PubNubException::class.java) {
+        listOf("", " ").forEach { blank ->
             pubnub.dataSync.createRelationship(
-                entityAId = "a1",
-                entityBId = "b1",
-                className = " ",
-                classVersion = 1,
-            ).sync()
-        }
-
-        verify(0, postRequestedFor(urlPathEqualTo(collectionPath)))
-    }
-
-    @Test
-    fun create_whitespace_entityId_throws_and_never_reaches_the_wire() {
-        // Same isBlank contract for the required entity ids: a whitespace-only entityBId must throw before the wire.
-        stubFor(post(urlPathEqualTo(collectionPath)).willReturn(aResponse().withBody(entityBody)))
-
-        assertThrows(PubNubException::class.java) {
-            pubnub.dataSync.createRelationship(
-                entityAId = "a1",
-                entityBId = " ",
+                entityAId = blank,
+                entityBId = blank,
                 className = "Friendship",
                 classVersion = 1,
             ).sync()
-        }
 
-        verify(0, postRequestedFor(urlPathEqualTo(collectionPath)))
+            verify(
+                postRequestedFor(urlPathEqualTo(collectionPath))
+                    .withRequestBody(matchingJsonPath("$.data.entityAId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.entityBId", equalTo(blank))),
+            )
+        }
     }
 
     @Test
@@ -230,20 +215,35 @@ class RelationshipWriteEndpointsTest : BaseTest() {
     }
 
     @Test
-    fun blank_identity_on_set_throws_and_never_reaches_the_wire() {
+    fun blank_relationshipId_on_set_throws_and_never_reaches_the_wire() {
+        // Kept local: the id is part of the URL path, so a blank value would change the route.
         listOf("", " ").forEach { blank ->
             assertRejected(PubNubError.ENTITY_ID_MISSING) {
                 pubnub.dataSync.setRelationship(relationshipId = blank, classVersion = 1).sync()
             }
-            assertRejected(PubNubError.ENTITY_ID_MISSING) {
-                pubnub.dataSync.setRelationship(relationshipId = "r1", classVersion = 1, entityAId = blank).sync()
-            }
-            assertRejected(PubNubError.ENTITY_ID_MISSING) {
-                pubnub.dataSync.setRelationship(relationshipId = "r1", classVersion = 1, entityBId = blank).sync()
-            }
-            assertRejected(PubNubError.ENTITY_CLASS_MISSING) {
-                pubnub.dataSync.setRelationship(relationshipId = "r1", classVersion = 1, className = blank).sync()
-            }
+        }
+    }
+
+    @Test
+    fun blank_identity_on_set_is_sent_to_the_server_as_is() {
+        // No local check: the server rejects a blank entityAId / entityBId / class with HTTP 400 / DS-0004.
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"r1"}}""")))
+
+        listOf("", " ").forEach { blank ->
+            pubnub.dataSync.setRelationship(
+                relationshipId = "r1",
+                classVersion = 1,
+                entityAId = blank,
+                entityBId = blank,
+                className = blank,
+            ).sync()
+
+            verify(
+                putRequestedFor(urlPathEqualTo(itemPath))
+                    .withRequestBody(matchingJsonPath("$.data.entityAId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.entityBId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.relationshipClass", equalTo(blank))),
+            )
         }
     }
 

@@ -445,34 +445,6 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
     }
 
     @Test
-    fun createBlankChannelIdThrows() {
-        try {
-            server.dataSync.createMembership(
-                channelId = "",
-                userId = "user-" + CommonUtils.randomValue(),
-                classVersion = classVersion,
-            ).sync()
-            Assert.fail("Expected validation to reject a blank channelId on create")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_ID_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
-    fun createBlankUserIdThrows() {
-        try {
-            server.dataSync.createMembership(
-                channelId = "channel-" + CommonUtils.randomValue(),
-                userId = "",
-                classVersion = classVersion,
-            ).sync()
-            Assert.fail("Expected validation to reject a blank userId on create")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_ID_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
     fun patchEmptyOperationsThrows() {
         try {
             server.dataSync.updateMembership("membership-" + CommonUtils.randomValue(), emptyList()).sync()

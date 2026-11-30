@@ -9,10 +9,8 @@ import com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
-import com.pubnub.api.PubNubException
 import com.pubnub.api.legacy.BaseTest
 import com.pubnub.api.models.consumer.datasync.PNDataSyncSortField
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -196,15 +194,13 @@ class GetRelationshipsEndpointTest : BaseTest() {
     }
 
     @Test
-    fun blank_className_throws_and_never_reaches_the_wire() {
-        // Regression guard: a blank className must throw ENTITY_CLASS_MISSING in validateParams before any
-        // request is built. Fails if the endpoint is cloned from GetMembershipsEndpoint (no class guard).
+    fun blank_className_is_sent_to_the_server_as_is() {
+        // No local class check: the server rejects a blank relationship_class with HTTP 400 / DS-0004. The
+        // required param must still be emitted unconditionally, even when blank, so the server sees it.
         stubList()
 
-        assertThrows(PubNubException::class.java) {
-            pubnub.dataSync.getRelationships(className = " ").sync()
-        }
+        pubnub.dataSync.getRelationships(className = " ").sync()
 
-        verify(0, getRequestedFor(urlPathEqualTo(path)))
+        verify(getRequestedFor(urlPathEqualTo(path)).withQueryParam("relationship_class", equalTo(" ")))
     }
 }

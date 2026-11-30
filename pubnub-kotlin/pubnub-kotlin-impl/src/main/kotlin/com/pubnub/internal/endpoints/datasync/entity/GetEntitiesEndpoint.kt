@@ -1,7 +1,5 @@
 package com.pubnub.internal.endpoints.datasync.entity
 
-import com.pubnub.api.PubNubError
-import com.pubnub.api.PubNubException
 import com.pubnub.api.endpoints.datasync.entity.GetEntities
 import com.pubnub.api.enums.PNOperationType
 import com.pubnub.api.logging.LogMessage
@@ -39,9 +37,6 @@ class GetEntitiesEndpoint internal constructor(
 
     override fun validateParams() {
         super.validateParams()
-        if (className.isBlank()) {
-            throw PubNubException(PubNubError.ENTITY_CLASS_MISSING)
-        }
         sort.requireNoBlankSortProperty()
     }
 

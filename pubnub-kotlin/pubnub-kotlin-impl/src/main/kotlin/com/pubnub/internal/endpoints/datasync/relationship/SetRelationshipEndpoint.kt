@@ -11,8 +11,6 @@ import com.pubnub.api.models.consumer.datasync.relationship.PNDataSyncSetRelatio
 import com.pubnub.api.retry.RetryableEndpointGroup
 import com.pubnub.internal.EndpointCore
 import com.pubnub.internal.PubNubImpl
-import com.pubnub.internal.datasync.requireClassNameNotBlankIfSet
-import com.pubnub.internal.datasync.requireIdNotBlankIfSet
 import com.pubnub.internal.logging.LoggerManager
 import com.pubnub.internal.logging.PNLogger
 import com.pubnub.internal.models.server.datasync.SetRelationshipRequest
@@ -42,9 +40,6 @@ class SetRelationshipEndpoint internal constructor(
         if (relationshipId.isBlank()) {
             throw PubNubException(PubNubError.ENTITY_ID_MISSING)
         }
-        entityAId.requireIdNotBlankIfSet()
-        entityBId.requireIdNotBlankIfSet()
-        className.requireClassNameNotBlankIfSet()
     }
 
     override fun doWork(queryParams: HashMap<String, String>): Call<EntityEnvelope<PNDataSyncRelationship>> {

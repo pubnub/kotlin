@@ -191,11 +191,16 @@ class ChannelWriteEndpointsTest : BaseTest() {
     }
 
     @Test
-    fun blank_className_on_set_throws_and_never_reaches_the_wire() {
+    fun blank_className_on_set_is_sent_to_the_server_as_is() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"c1"}}""")))
+
         listOf("", " ").forEach { blank ->
-            assertRejected(PubNubError.ENTITY_CLASS_MISSING) {
-                pubnub.dataSync.setChannel(channelId = "c1", classVersion = 1, className = blank).sync()
-            }
+            pubnub.dataSync.setChannel(channelId = "c1", classVersion = 1, className = blank).sync()
+
+            verify(
+                putRequestedFor(urlPathEqualTo(itemPath))
+                    .withRequestBody(matchingJsonPath("$.data.entityClass", equalTo(blank))),
+            )
         }
     }
 

@@ -5,32 +5,15 @@ import com.pubnub.api.PubNubException
 import com.pubnub.api.models.consumer.datasync.PNDataSyncSortField
 
 /**
- * Rejects a sort list containing a blank [PNDataSyncSortField.property]. Without this a lone blank property is
- * silently dropped (no `sort` param is sent, so the caller gets the default order), while a blank among others
- * produces a malformed `sort=name,,x`.
+ * Rejects a sort list containing a blank [PNDataSyncSortField.property].
+ *
+ * Kept client-side because the server silently accepts the mistake: a lone blank property sends no `sort` param and
+ * a blank among others sends `sort=name,,x`, whose empty item the server drops. Either way the call succeeds in the
+ * wrong order with no error. Other DataSync input sent in the body or query (class names, participant ids) is left
+ * to the server, which rejects it with HTTP 400 / DS-0004. Only ids in the URL path are still checked locally.
  */
 internal fun List<PNDataSyncSortField>.requireNoBlankSortProperty() {
     if (any { it.property.isBlank() }) {
         throw PubNubException(PubNubError.INVALID_ARGUMENTS, "DataSync sort property must not be blank.")
-    }
-}
-
-/**
- * Rejects a class name that is set but blank. `null` stays valid: on the User/Channel APIs it means "the built-in
- * class" (create) or "the whole family" (list), which `""` must not silently stand in for.
- */
-internal fun String?.requireClassNameNotBlankIfSet() {
-    if (this != null && isBlank()) {
-        throw PubNubException(PubNubError.ENTITY_CLASS_MISSING)
-    }
-}
-
-/**
- * Rejects an optional id that is set but blank, for example a participant id passed to a `set*` upsert. `null`
- * stays valid: it means "not sent" (no creation identity, no replace assertion).
- */
-internal fun String?.requireIdNotBlankIfSet() {
-    if (this != null && isBlank()) {
-        throw PubNubException(PubNubError.ENTITY_ID_MISSING)
     }
 }

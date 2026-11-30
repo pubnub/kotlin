@@ -626,61 +626,6 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
     }
 
     @Test
-    fun createBlankEntityAIdThrows() {
-        try {
-            server.dataSync.createRelationship(
-                entityAId = "",
-                entityBId = "node-" + CommonUtils.randomValue(),
-                className = m2mClass,
-                classVersion = classVersion,
-            ).sync()
-            Assert.fail("Expected validation to reject a blank entityAId on create")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_ID_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
-    fun createBlankEntityBIdThrows() {
-        try {
-            server.dataSync.createRelationship(
-                entityAId = "node-" + CommonUtils.randomValue(),
-                entityBId = "",
-                className = m2mClass,
-                classVersion = classVersion,
-            ).sync()
-            Assert.fail("Expected validation to reject a blank entityBId on create")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_ID_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
-    fun createBlankClassNameThrows() {
-        try {
-            server.dataSync.createRelationship(
-                entityAId = "node-" + CommonUtils.randomValue(),
-                entityBId = "node-" + CommonUtils.randomValue(),
-                className = "",
-                classVersion = classVersion,
-            ).sync()
-            Assert.fail("Expected validation to reject a blank className on create")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_CLASS_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
-    fun getAllBlankClassNameThrows() {
-        try {
-            server.dataSync.getRelationships(className = "").sync()
-            Assert.fail("Expected validation to reject a blank className on list")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_CLASS_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
     fun getRelationshipAppliesProjectionCarriedByTheToken() = withTwoEntities { entityAId, entityBId ->
         // A projection is a named, filtered view of a class's fields, carried by the PAM token (not a read
         // parameter). It is strict keep-only: a read exposes ONLY the fields the token's projection declares.

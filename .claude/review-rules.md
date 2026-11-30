@@ -62,6 +62,20 @@ This is the highest-risk module. Flag as **Major** or **Blocker**:
 - Correct delegation into `pubnub-kotlin-impl` (don't reimplement logic that already lives there).
 - Listener/callback leak audit — anything registered must be releasable.
 
+### `**/internal/endpoints/**`, `**/endpoints/**` (both impl modules): client-side input validation
+
+Prefer server-side validation: a client-side copy of a server rule must change whenever the server's rule does.
+
+Flag every **new** check (`validateParams()` throw, `require*` helper, length/pattern/range check, clamping) as
+**Major** unless the PR shows one of these applies:
+
+- the value is in the URL path (a bad value changes the route);
+- the server silently accepts the wrong value (e.g. blank DataSync sort property);
+- the value never reaches the server (config, signing keys, crypto).
+
+Otherwise suggest removing it and letting the server's error reach the app. Flag **removing** a check as a
+behavior change that needs a changelog entry.
+
 ### `build-logic/**` — Gradle plugins and build configuration
 
 - Publication / signing configuration correctness.

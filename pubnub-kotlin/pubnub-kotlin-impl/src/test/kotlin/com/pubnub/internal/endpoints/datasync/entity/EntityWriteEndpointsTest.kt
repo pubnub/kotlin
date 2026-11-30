@@ -30,7 +30,8 @@ import org.junit.Test
 /**
  * WireMock coverage for the /entities write endpoints (create/set/update/remove): the versioned entity
  * Content-Type, the JSON-Patch Content-Type, the `If-Match` header and the `/entities/{id}` paths, which live only
- * in the Retrofit annotations. Also guards that a blank id / class / empty patch never reaches the wire.
+ * in the Retrofit annotations. Also guards that a blank id / empty patch never reaches the wire, and that a blank
+ * class name is sent to the server as is.
  */
 class EntityWriteEndpointsTest : BaseTest() {
     private val collectionPath = "/v1/datasync/subkeys/mySubscribeKey/entities"
@@ -103,13 +104,6 @@ class EntityWriteEndpointsTest : BaseTest() {
         verify(putRequestedFor(urlPathEqualTo(itemPath)).withHeader("If-Match", absent()))
         verify(patchRequestedFor(urlPathEqualTo(itemPath)).withHeader("If-Match", absent()))
         verify(deleteRequestedFor(urlPathEqualTo(itemPath)).withHeader("If-Match", absent()))
-    }
-
-    @Test
-    fun blank_className_on_create_throws_and_never_reaches_the_wire() {
-        assertRejected(PubNubError.ENTITY_CLASS_MISSING) {
-            pubnub.dataSync.createEntity(className = " ", classVersion = 1).sync()
-        }
     }
 
     @Test
@@ -197,11 +191,16 @@ class EntityWriteEndpointsTest : BaseTest() {
     }
 
     @Test
-    fun blank_className_on_set_throws_and_never_reaches_the_wire() {
+    fun blank_className_on_set_is_sent_to_the_server_as_is() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"e1"}}""")))
+
         listOf("", " ").forEach { blank ->
-            assertRejected(PubNubError.ENTITY_CLASS_MISSING) {
-                pubnub.dataSync.setEntity(entityId = "e1", classVersion = 1, className = blank).sync()
-            }
+            pubnub.dataSync.setEntity(entityId = "e1", classVersion = 1, className = blank).sync()
+
+            verify(
+                putRequestedFor(urlPathEqualTo(itemPath))
+                    .withRequestBody(matchingJsonPath("$.data.entityClass", equalTo(blank))),
+            )
         }
     }
 

@@ -11,7 +11,6 @@ import com.pubnub.api.models.consumer.datasync.membership.PNDataSyncSetMembershi
 import com.pubnub.api.retry.RetryableEndpointGroup
 import com.pubnub.internal.EndpointCore
 import com.pubnub.internal.PubNubImpl
-import com.pubnub.internal.datasync.requireIdNotBlankIfSet
 import com.pubnub.internal.logging.LoggerManager
 import com.pubnub.internal.logging.PNLogger
 import com.pubnub.internal.models.server.datasync.SetMembershipRequest
@@ -40,8 +39,6 @@ class SetMembershipEndpoint internal constructor(
         if (membershipId.isBlank()) {
             throw PubNubException(PubNubError.ENTITY_ID_MISSING)
         }
-        channelId.requireIdNotBlankIfSet()
-        userId.requireIdNotBlankIfSet()
     }
 
     override fun doWork(queryParams: HashMap<String, String>): Call<EntityEnvelope<PNDataSyncMembership>> {

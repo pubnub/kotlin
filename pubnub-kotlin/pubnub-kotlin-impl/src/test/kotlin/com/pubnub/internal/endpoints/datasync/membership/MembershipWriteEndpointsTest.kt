@@ -187,17 +187,44 @@ class MembershipWriteEndpointsTest : BaseTest() {
     }
 
     @Test
-    fun blank_ids_on_set_throw_and_never_reach_the_wire() {
+    fun blank_membershipId_on_set_throws_and_never_reaches_the_wire() {
+        // Kept local: the id is part of the URL path, so a blank value would change the route.
         listOf("", " ").forEach { blank ->
             assertRejected(PubNubError.ENTITY_ID_MISSING) {
                 pubnub.dataSync.setMembership(membershipId = blank, classVersion = 1).sync()
             }
-            assertRejected(PubNubError.ENTITY_ID_MISSING) {
-                pubnub.dataSync.setMembership(membershipId = "m1", classVersion = 1, channelId = blank).sync()
-            }
-            assertRejected(PubNubError.ENTITY_ID_MISSING) {
-                pubnub.dataSync.setMembership(membershipId = "m1", classVersion = 1, userId = blank).sync()
-            }
+        }
+    }
+
+    @Test
+    fun blank_participant_ids_on_set_are_sent_to_the_server_as_is() {
+        // No local check: the server rejects a blank channelId / userId with HTTP 400 / DS-0004.
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"m1"}}""")))
+
+        listOf("", " ").forEach { blank ->
+            pubnub.dataSync.setMembership(membershipId = "m1", classVersion = 1, channelId = blank, userId = blank).sync()
+
+            verify(
+                putRequestedFor(urlPathEqualTo(itemPath))
+                    .withRequestBody(matchingJsonPath("$.data.channelId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.userId", equalTo(blank))),
+            )
+        }
+    }
+
+    @Test
+    fun blank_participant_ids_on_create_are_sent_to_the_server_as_is() {
+        // No local check: the server rejects a blank channelId / userId with HTTP 400 / DS-0004.
+        stubFor(post(urlPathEqualTo(collectionPath)).willReturn(aResponse().withBody(entityBody)))
+
+        listOf("", " ").forEach { blank ->
+            pubnub.dataSync.createMembership(channelId = blank, userId = blank, classVersion = 1).sync()
+
+            verify(
+                postRequestedFor(urlPathEqualTo(collectionPath))
+                    .withRequestBody(matchingJsonPath("$.data.channelId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.userId", equalTo(blank))),
+            )
         }
     }
 
