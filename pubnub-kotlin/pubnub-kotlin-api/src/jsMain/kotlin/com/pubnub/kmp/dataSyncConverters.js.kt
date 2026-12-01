@@ -164,6 +164,7 @@ private fun PubNubJs.DataSyncMessage.toDataSyncEventMessage(): PNDataSyncEventMe
             raw.id,
             raw.deletedAt
         )
+        // `as? String` compiles to a `typeof === 'string'` check: absent/null/non-string ids -> "" (JVM parity).
         event == "delete" && type == "membership" -> PNDeleteDataSyncMembershipEventMessage(
             source,
             version,
@@ -172,7 +173,9 @@ private fun PubNubJs.DataSyncMessage.toDataSyncEventMessage(): PNDataSyncEventMe
             classLevel,
             classVersion,
             raw.id,
-            raw.deletedAt
+            raw.deletedAt,
+            (raw.channelId as? String).orEmpty(),
+            (raw.userId as? String).orEmpty()
         )
         event == "delete" && type == "relationship" -> PNDeleteDataSyncRelationshipEventMessage(
             source,
@@ -182,7 +185,9 @@ private fun PubNubJs.DataSyncMessage.toDataSyncEventMessage(): PNDataSyncEventMe
             classLevel,
             classVersion,
             raw.id,
-            raw.deletedAt
+            raw.deletedAt,
+            (raw.entityAId as? String).orEmpty(),
+            (raw.entityBId as? String).orEmpty()
         )
         else -> PNUnknownDataSyncEventMessage(
             source, version, event, type, className, classLevel, classVersion,

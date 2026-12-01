@@ -513,8 +513,8 @@ open external class PubNub(config: Any /* UUID | UserId */) {
 
     interface RemoveMembershipEvent : BaseObjectsEvent
 
-    // Mirrors `Subscription.DataSyncData` from the npm `pubnub` typings. `data` is the wire object
-    // passed through as-is (for `delete` it is collapsed to `{id, deletedAt}`).
+    // Mirrors `Subscription.DataSyncData` from the npm `pubnub` typings. `data` is the wire object as-is; for `delete`:
+    // `{id, deletedAt}` + `channelId`/`userId` (membership) or `entityAId`/`entityBId` (relationship), npm >= 13.1.3.
     interface DataSyncMessage {
         var version: String
         var source: String

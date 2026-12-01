@@ -2,6 +2,7 @@ package com.pubnub.kmp
 
 import com.pubnub.api.models.consumer.pubsub.datasync.PNDataSyncSetEventType
 import com.pubnub.api.models.consumer.pubsub.datasync.PNDeleteDataSyncMembershipEventMessage
+import com.pubnub.api.models.consumer.pubsub.datasync.PNDeleteDataSyncRelationshipEventMessage
 import com.pubnub.api.models.consumer.pubsub.datasync.PNSetDataSyncChannelEventMessage
 import com.pubnub.api.models.consumer.pubsub.datasync.PNSetDataSyncEntityEventMessage
 import com.pubnub.api.models.consumer.pubsub.datasync.PNSetDataSyncMembershipEventMessage
@@ -12,6 +13,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import PubNub as PubNubJs
 
 class DataSyncConvertersTest {
@@ -115,6 +117,107 @@ class DataSyncConvertersTest {
         assertEquals("m-1", leaf.id)
         assertEquals("2026-01-03T00:00:00Z", leaf.deletedAt)
         assertEquals("membership", leaf.type)
+        // Older-shape delete (no endpoint ids) -> "".
+        assertEquals("", leaf.channelId)
+        assertEquals("", leaf.userId)
+    }
+
+    @Test
+    fun deleteMembershipMapsEndpointIds() {
+        val data: dynamic = js("({ id: 'm-1', deletedAt: '2026-01-03T00:00:00Z', channelId: 'ch-1', userId: 'u-1' })")
+        val leaf = assertIs<PNDeleteDataSyncMembershipEventMessage>(
+            event("delete", "membership", data).toDataSyncEventResult().extractedMessage
+        )
+        assertEquals("ch-1", leaf.channelId)
+        assertEquals("u-1", leaf.userId)
+    }
+
+    @Test
+    fun deleteRelationshipMapsEndpointIds() {
+        val data: dynamic = js("({ id: 'r-1', deletedAt: '2026-01-03T00:00:00Z', entityAId: 'a-1', entityBId: 'b-1' })")
+        val leaf = assertIs<PNDeleteDataSyncRelationshipEventMessage>(
+            event("delete", "relationship", data).toDataSyncEventResult().extractedMessage
+        )
+        assertEquals("r-1", leaf.id)
+        assertEquals("a-1", leaf.entityAId)
+        assertEquals("b-1", leaf.entityBId)
+    }
+
+    @Test
+    fun deleteRelationshipWithoutEndpointIdsMapsToEmpty() {
+        val data: dynamic = js("({ id: 'r-1', deletedAt: '2026-01-03T00:00:00Z' })")
+        val leaf = assertIs<PNDeleteDataSyncRelationshipEventMessage>(
+            event("delete", "relationship", data).toDataSyncEventResult().extractedMessage
+        )
+        assertEquals("", leaf.entityAId)
+        assertEquals("", leaf.entityBId)
+    }
+
+    @Test
+    fun deleteConverterRejectsNonStringIds() {
+        val data: dynamic = js("({ id: 'm-1', deletedAt: '2026-01-03T00:00:00Z', userId: 42, channelId: {} })")
+        val leaf = assertIs<PNDeleteDataSyncMembershipEventMessage>(
+            event("delete", "membership", data).toDataSyncEventResult().extractedMessage
+        )
+        assertEquals("", leaf.userId)
+        assertEquals("", leaf.channelId)
+        // Fails with an unsafeCast implementation: the JS number 42 would sit in a String property.
+        assertTrue(leaf.userId.isEmpty())
+    }
+
+    // --- Through the real npm parser (pubnub >= 13.1.3 forwards the delete endpoint ids). ---
+
+    // Loaded lazily so a moved npm-internal path fails only these tests, with an error naming the path.
+    private fun npmParse(envelope: dynamic): PubNubJs.DataSyncEvent {
+        val mod: dynamic = js("require('pubnub/lib/core/endpoints/subscribe')")
+        val proto = mod.BaseSubscribeRequest.prototype
+        return proto.dataSyncFromEnvelope.call(proto, envelope).unsafeCast<PubNubJs.DataSyncEvent>()
+    }
+
+    private fun npmDeleteEnvelope(type: String, className: String, classLevel: String, data: dynamic): dynamic {
+        val metadata: dynamic = js("({})")
+        metadata.source = "data-sync"
+        metadata.event = "delete"
+        metadata.type = type
+        metadata.className = className
+        metadata.classLevel = classLevel
+        metadata.classVersion = 1
+        val d: dynamic = js("({})")
+        d.version = "1.0"
+        d.metadata = metadata
+        d.data = data
+        val envelope: dynamic = js("({ c: 'ref-ch', p: { t: '17000000000000000' } })")
+        envelope.d = d
+        return envelope
+    }
+
+    @Test
+    fun npmDeleteMembershipForwardsEndpointIds() {
+        val data: dynamic = js("({ id: 'm-1', deletedAt: '2026-01-03T00:00:00Z', channelId: 'ch-1', userId: 'u-1' })")
+        val result = npmParse(npmDeleteEnvelope("membership", "Membership", "Global", data)).toDataSyncEventResult()
+        val leaf = assertIs<PNDeleteDataSyncMembershipEventMessage>(result.extractedMessage)
+        assertEquals("m-1", leaf.id)
+        assertEquals("ch-1", leaf.channelId)
+        assertEquals("u-1", leaf.userId)
+    }
+
+    @Test
+    fun npmDeleteRelationshipForwardsEndpointIds() {
+        val data: dynamic = js("({ id: 'r-1', deletedAt: '2026-01-03T00:00:00Z', entityAId: 'a-1', entityBId: 'b-1' })")
+        val result = npmParse(npmDeleteEnvelope("relationship", "TestFriendship", "SubKey", data)).toDataSyncEventResult()
+        val leaf = assertIs<PNDeleteDataSyncRelationshipEventMessage>(result.extractedMessage)
+        assertEquals("r-1", leaf.id)
+        assertEquals("a-1", leaf.entityAId)
+        assertEquals("b-1", leaf.entityBId)
+    }
+
+    @Test
+    fun npmDeleteWithNonStringIdsMapsToEmpty() {
+        val data: dynamic = js("({ id: 'm-1', deletedAt: '2026-01-03T00:00:00Z', channelId: 'ch-1', userId: 42 })")
+        val result = npmParse(npmDeleteEnvelope("membership", "Membership", "Global", data)).toDataSyncEventResult()
+        val leaf = assertIs<PNDeleteDataSyncMembershipEventMessage>(result.extractedMessage)
+        assertEquals("ch-1", leaf.channelId)
+        assertEquals("", leaf.userId)
     }
 
     @Test

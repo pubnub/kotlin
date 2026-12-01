@@ -39,11 +39,17 @@ class DataSyncEventsOther {
                     is PNDeleteDataSyncChannelEventMessage ->
                         println("Channel ${message.id} deleted at ${message.deletedAt}")
                     is PNDeleteDataSyncMembershipEventMessage ->
-                        println("Membership ${message.id} deleted at ${message.deletedAt}")
+                        println(
+                            "Membership ${message.id} (user ${message.userId} in channel ${message.channelId}) " +
+                                "deleted at ${message.deletedAt}",
+                        )
                     is PNDeleteDataSyncEntityEventMessage ->
                         println("Entity ${message.id} deleted at ${message.deletedAt}")
                     is PNDeleteDataSyncRelationshipEventMessage ->
-                        println("Relationship ${message.id} deleted at ${message.deletedAt}")
+                        println(
+                            "Relationship ${message.id} (${message.entityAId} <-> ${message.entityBId}) " +
+                                "deleted at ${message.deletedAt}",
+                        )
                     else ->
                         println("Unknown DataSync event of type ${message.type}")
                 }
