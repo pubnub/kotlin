@@ -236,11 +236,12 @@ class ChannelWriteEndpointsTest : BaseTest() {
         pubnub.dataSync.updateChannel(channelId = "c1", operations = operations, ifMatch = ifMatch).sync()
         pubnub.dataSync.removeChannel(channelId = "c1", ifMatch = ifMatch).sync()
 
-        // The received header value is not asserted: OkHttp trims whitespace-only values to "", and the server
-        // treats both as absent.
-        verify(1, putRequestedFor(urlPathEqualTo(itemPath)))
-        verify(1, patchRequestedFor(urlPathEqualTo(itemPath)))
-        verify(1, deleteRequestedFor(urlPathEqualTo(itemPath)))
+        // OkHttp trims whitespace-only values to "", and the server treats empty and absent alike (no
+        // precondition), so accept either — but never a non-blank value (e.g. a blank silently defaulted to "*").
+        val blankOrAbsent = equalTo("").or(absent())
+        verify(1, putRequestedFor(urlPathEqualTo(itemPath)).withHeader("If-Match", blankOrAbsent))
+        verify(1, patchRequestedFor(urlPathEqualTo(itemPath)).withHeader("If-Match", blankOrAbsent))
+        verify(1, deleteRequestedFor(urlPathEqualTo(itemPath)).withHeader("If-Match", blankOrAbsent))
     }
 
     private fun assertRejected(
