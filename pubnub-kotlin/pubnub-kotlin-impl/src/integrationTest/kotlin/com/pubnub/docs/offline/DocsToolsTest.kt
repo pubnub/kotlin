@@ -35,7 +35,7 @@ import java.util.function.Consumer
  */
 class DocsToolsTest {
     /** The commit of origin/master the goldens were made from. Its docs module files are read with `git show`. */
-    private val sourceCommit = "78e6a311841eb7d4290ac18af3903d44bc51a09d"
+    private val sourceCommit = "56d2d592e866d1e78188049db165d6baa37a98cc"
 
     @Test
     fun markerLintOfTheTierIsClean() {
