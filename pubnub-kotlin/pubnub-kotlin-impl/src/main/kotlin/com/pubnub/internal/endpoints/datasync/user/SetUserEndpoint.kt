@@ -6,6 +6,7 @@ import com.pubnub.api.endpoints.datasync.user.SetUser
 import com.pubnub.api.enums.PNOperationType
 import com.pubnub.api.logging.LogMessage
 import com.pubnub.api.logging.LogMessageContent
+import com.pubnub.api.models.consumer.datasync.PNDataSyncClassLevel
 import com.pubnub.api.models.consumer.datasync.user.PNDataSyncSetUserResult
 import com.pubnub.api.models.consumer.datasync.user.PNDataSyncUser
 import com.pubnub.api.retry.RetryableEndpointGroup
@@ -29,6 +30,8 @@ class SetUserEndpoint internal constructor(
     private val status: String?,
     private val payload: Any?,
     private val ifMatch: String?,
+    private val className: String?,
+    private val classLevel: PNDataSyncClassLevel?,
 ) : EndpointCore<EntityEnvelope<PNDataSyncUser>, PNDataSyncSetUserResult>(pubnub), SetUser {
     private val log: PNLogger = LoggerManager.instance.getLogger(pubnub.logConfig, this::class.java)
 
@@ -48,7 +51,9 @@ class SetUserEndpoint internal constructor(
                         "classVersion" to classVersion,
                         "status" to (status ?: ""),
                         "payload" to (payload ?: ""),
-                        "ifMatch" to (ifMatch ?: "")
+                        "ifMatch" to (ifMatch ?: ""),
+                        "className" to (className ?: ""),
+                        "classLevel" to (classLevel?.value ?: "")
                     ),
                     operation = this::class.simpleName
                 ),
@@ -65,6 +70,8 @@ class SetUserEndpoint internal constructor(
                             entityClassVersion = classVersion,
                             status = status,
                             payload = payload,
+                            entityClass = className,
+                            entityClassLevel = classLevel?.value,
                         ),
                 ),
             ifMatch = ifMatch,
@@ -72,13 +79,12 @@ class SetUserEndpoint internal constructor(
         )
     }
 
+    // The response body carries no `status`; report the HTTP code instead (201 created, 200 replaced).
     override fun createResponse(input: Response<EntityEnvelope<PNDataSyncUser>>): PNDataSyncSetUserResult {
-        return input.body()!!.let {
-            PNDataSyncSetUserResult(
-                status = it.status,
-                data = it.data,
-            )
-        }
+        return PNDataSyncSetUserResult(
+            status = input.code(),
+            data = input.body()!!.data,
+        )
     }
 
     override fun operationType(): PNOperationType = PNOperationType.PNSetUserOperation

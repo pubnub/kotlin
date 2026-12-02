@@ -2,9 +2,13 @@ package com.pubnub.internal.endpoints.datasync.membership
 
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.absent
+import com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.anyUrl
 import com.github.tomakehurst.wiremock.client.WireMock.delete
 import com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
+import com.github.tomakehurst.wiremock.client.WireMock.equalToJson
+import com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath
 import com.github.tomakehurst.wiremock.client.WireMock.patch
 import com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.post
@@ -14,8 +18,12 @@ import com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
+import com.pubnub.api.PubNubError
+import com.pubnub.api.PubNubException
 import com.pubnub.api.legacy.BaseTest
 import com.pubnub.api.models.consumer.datasync.entity.PNJsonPatchOperation
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /**
@@ -31,7 +39,7 @@ class MembershipWriteEndpointsTest : BaseTest() {
     private val itemPath = "/v1/datasync/subkeys/mySubscribeKey/memberships/m1"
     private val membershipContentType = "application/vnd.pubnub.objects.membership+json;version=1"
     private val jsonPatchContentType = "application/json-patch+json"
-    private val entityBody = """{"status":200,"data":{"id":"m1"}}"""
+    private val entityBody = """{"data":{"id":"m1"}}"""
 
     @Test
     fun create_posts_to_memberships_with_the_versioned_membership_content_type() {
@@ -107,5 +115,124 @@ class MembershipWriteEndpointsTest : BaseTest() {
             deleteRequestedFor(urlPathEqualTo(itemPath))
                 .withHeader("If-Match", absent()),
         )
+    }
+
+    // --- set* is an upsert (PUT create-or-replace).
+
+    @Test
+    fun set_returns_http_201_status_when_created() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withStatus(201).withBody("""{"data":{"id":"m1"}}""")))
+
+        val result = pubnub.dataSync.setMembership(
+            membershipId = "m1",
+            classVersion = 1,
+            channelId = "ch-side",
+            userId = "user-side",
+        ).sync()
+
+        assertEquals(201, result.status)
+    }
+
+    @Test
+    fun set_returns_http_200_status_when_replaced() {
+        // A body `status` must not win over the HTTP status code.
+        stubFor(
+            put(urlPathEqualTo(itemPath))
+                .willReturn(aResponse().withStatus(200).withBody("""{"status":999,"data":{"id":"m1"}}""")),
+        )
+
+        val result = pubnub.dataSync.setMembership(membershipId = "m1", classVersion = 1).sync()
+
+        assertEquals(200, result.status)
+    }
+
+    @Test
+    fun set_sends_creation_identity_in_body() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"m1"}}""")))
+
+        pubnub.dataSync.setMembership(
+            membershipId = "m1",
+            classVersion = 1,
+            channelId = "ch-side",
+            userId = "user-side",
+        ).sync()
+
+        verify(
+            putRequestedFor(urlPathEqualTo(itemPath))
+                .withRequestBody(matchingJsonPath("$.data.channelId", equalTo("ch-side")))
+                .withRequestBody(matchingJsonPath("$.data.userId", equalTo("user-side"))),
+        )
+    }
+
+    @Test
+    fun set_without_creation_identity_sends_no_identity_keys() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"m1"}}""")))
+
+        pubnub.dataSync.setMembership(membershipId = "m1", classVersion = 1).sync()
+
+        verify(
+            putRequestedFor(urlPathEqualTo(itemPath))
+                .withRequestBody(equalToJson("""{"data":{"relationshipClassVersion":1}}""")),
+        )
+    }
+
+    @Test
+    fun set_with_wildcard_if_match_sends_if_match_star() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"m1"}}""")))
+
+        pubnub.dataSync.setMembership(membershipId = "m1", classVersion = 1, ifMatch = "*").sync()
+
+        verify(putRequestedFor(urlPathEqualTo(itemPath)).withHeader("If-Match", equalTo("*")))
+    }
+
+    @Test
+    fun blank_membershipId_on_set_throws_and_never_reaches_the_wire() {
+        // Kept local: the id is part of the URL path, so a blank value would change the route.
+        listOf("", " ").forEach { blank ->
+            assertRejected(PubNubError.ENTITY_ID_MISSING) {
+                pubnub.dataSync.setMembership(membershipId = blank, classVersion = 1).sync()
+            }
+        }
+    }
+
+    @Test
+    fun blank_participant_ids_on_set_are_sent_to_the_server_as_is() {
+        // No local check: the server rejects a blank channelId / userId with HTTP 400 / DS-0004.
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"m1"}}""")))
+
+        listOf("", " ").forEach { blank ->
+            pubnub.dataSync.setMembership(membershipId = "m1", classVersion = 1, channelId = blank, userId = blank).sync()
+
+            verify(
+                putRequestedFor(urlPathEqualTo(itemPath))
+                    .withRequestBody(matchingJsonPath("$.data.channelId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.userId", equalTo(blank))),
+            )
+        }
+    }
+
+    @Test
+    fun blank_participant_ids_on_create_are_sent_to_the_server_as_is() {
+        // No local check: the server rejects a blank channelId / userId with HTTP 400 / DS-0004.
+        stubFor(post(urlPathEqualTo(collectionPath)).willReturn(aResponse().withBody(entityBody)))
+
+        listOf("", " ").forEach { blank ->
+            pubnub.dataSync.createMembership(channelId = blank, userId = blank, classVersion = 1).sync()
+
+            verify(
+                postRequestedFor(urlPathEqualTo(collectionPath))
+                    .withRequestBody(matchingJsonPath("$.data.channelId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.userId", equalTo(blank))),
+            )
+        }
+    }
+
+    private fun assertRejected(
+        expected: PubNubError,
+        call: () -> Unit,
+    ) {
+        val e = assertThrows(PubNubException::class.java) { call() }
+        assertEquals(expected, e.pubnubError)
+        verify(0, anyRequestedFor(anyUrl()))
     }
 }

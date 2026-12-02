@@ -1,7 +1,5 @@
 package com.pubnub.internal.endpoints.datasync.relationship
 
-import com.pubnub.api.PubNubError
-import com.pubnub.api.PubNubException
 import com.pubnub.api.endpoints.datasync.relationship.CreateRelationship
 import com.pubnub.api.enums.PNOperationType
 import com.pubnub.api.logging.LogMessage
@@ -33,19 +31,6 @@ class CreateRelationshipEndpoint internal constructor(
     private val payload: Any?,
 ) : EndpointCore<EntityEnvelope<PNDataSyncRelationship>, PNDataSyncCreateRelationshipResult>(pubnub), CreateRelationship {
     private val log: PNLogger = LoggerManager.instance.getLogger(pubnub.logConfig, this::class.java)
-
-    override fun validateParams() {
-        super.validateParams()
-        // entityAId / entityBId are required on create (unlike the optional relationshipId, which the server
-        // generates when omitted).
-        if (entityAId.isBlank() || entityBId.isBlank()) {
-            throw PubNubException(PubNubError.ENTITY_ID_MISSING)
-        }
-        // className is required on create — unlike Membership, which implies its class.
-        if (className.isBlank()) {
-            throw PubNubException(PubNubError.ENTITY_CLASS_MISSING)
-        }
-    }
 
     override fun doWork(queryParams: HashMap<String, String>): Call<EntityEnvelope<PNDataSyncRelationship>> {
         log.debug(
@@ -89,7 +74,7 @@ class CreateRelationshipEndpoint internal constructor(
     ): PNDataSyncCreateRelationshipResult {
         return input.body()!!.let {
             PNDataSyncCreateRelationshipResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

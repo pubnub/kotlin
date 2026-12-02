@@ -29,6 +29,9 @@ class SetRelationshipEndpoint internal constructor(
     private val status: String?,
     private val payload: Any?,
     private val ifMatch: String?,
+    private val entityAId: String?,
+    private val entityBId: String?,
+    private val className: String?,
 ) : EndpointCore<EntityEnvelope<PNDataSyncRelationship>, PNDataSyncSetRelationshipResult>(pubnub), SetRelationship {
     private val log: PNLogger = LoggerManager.instance.getLogger(pubnub.logConfig, this::class.java)
 
@@ -48,7 +51,10 @@ class SetRelationshipEndpoint internal constructor(
                         "classVersion" to classVersion,
                         "status" to (status ?: ""),
                         "payload" to (payload ?: ""),
-                        "ifMatch" to (ifMatch ?: "")
+                        "ifMatch" to (ifMatch ?: ""),
+                        "entityAId" to (entityAId ?: ""),
+                        "entityBId" to (entityBId ?: ""),
+                        "className" to (className ?: "")
                     ),
                     operation = this::class.simpleName
                 ),
@@ -65,6 +71,9 @@ class SetRelationshipEndpoint internal constructor(
                             relationshipClassVersion = classVersion,
                             status = status,
                             payload = payload,
+                            relationshipClass = className,
+                            entityAId = entityAId,
+                            entityBId = entityBId,
                         ),
                 ),
             ifMatch = ifMatch,
@@ -72,15 +81,14 @@ class SetRelationshipEndpoint internal constructor(
         )
     }
 
+    // The response body carries no `status`; report the HTTP code instead (201 created, 200 replaced).
     override fun createResponse(
         input: Response<EntityEnvelope<PNDataSyncRelationship>>,
     ): PNDataSyncSetRelationshipResult {
-        return input.body()!!.let {
-            PNDataSyncSetRelationshipResult(
-                status = it.status,
-                data = it.data,
-            )
-        }
+        return PNDataSyncSetRelationshipResult(
+            status = input.code(),
+            data = input.body()!!.data,
+        )
     }
 
     override fun operationType(): PNOperationType = PNOperationType.PNSetRelationshipOperation

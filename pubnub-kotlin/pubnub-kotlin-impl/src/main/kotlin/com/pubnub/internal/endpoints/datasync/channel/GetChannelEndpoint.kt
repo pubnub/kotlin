@@ -55,7 +55,7 @@ class GetChannelEndpoint internal constructor(
     override fun createResponse(input: Response<EntityEnvelope<PNDataSyncChannel>>): PNDataSyncGetChannelResult {
         return input.body()!!.let {
             PNDataSyncGetChannelResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

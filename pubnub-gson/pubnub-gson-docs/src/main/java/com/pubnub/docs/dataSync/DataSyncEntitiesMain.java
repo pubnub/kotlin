@@ -85,7 +85,7 @@ public class DataSyncEntitiesMain extends SnippetBase {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced entity " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted entity " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });

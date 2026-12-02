@@ -51,7 +51,8 @@ interface DataSync {
      * @param className Entity class identifier.
      * @param classVersion Version of the entity class.
      * @param classLevel Optional level at which the entity class is defined. Disambiguates a class defined
-     *   at more than one level. Create-only — not accepted by [setEntity].
+     *   at more than one level. Also accepted by [setEntity] when it creates; on replace it must match the stored
+     *   level.
      * @param entityId Optional entity identifier. When `null` the server generates one.
      * @param status Optional entity status.
      * @param payload Optional arbitrary JSON object payload.
@@ -69,7 +70,11 @@ interface DataSync {
      * Remove a DataSync entity by its id.
      *
      * @param entityId Identifier of the entity to remove.
-     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header).
+     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header). A null or blank value means no
+     *   precondition: the delete is unconditional. Pass the stored `eTag` to delete only that version (412 if it
+     *   changed). Pass the eTag exactly as returned by the server. A malformed value gives HTTP 400; a value with
+     *   characters outside printable ASCII is rejected by the HTTP client before sending, with a
+     *   `PubNubException` and no HTTP status.
      */
     fun removeEntity(entityId: String, ifMatch: String? = null): RemoveEntity
 
@@ -134,7 +139,11 @@ interface DataSync {
      *
      * @param entityId Identifier of the entity to patch.
      * @param operations Non-empty list of JSON Patch operations to apply.
-     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header).
+     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header). A null or blank value means
+     *   no precondition: the patch is applied unconditionally. Pass the stored `eTag` to apply it only to that
+     *   version (412 if it changed). Pass the eTag exactly as returned by the server. A malformed value gives
+     *   HTTP 400; a value with characters outside printable ASCII is rejected by the HTTP client before sending,
+     *   with a `PubNubException` and no HTTP status.
      */
     fun updateEntity(
         entityId: String,
@@ -143,17 +152,46 @@ interface DataSync {
     ): UpdateEntity
 
     /**
-     * Replaces an entity in full.
+     * Creates the entity at [entityId] if it does not exist, otherwise replaces it in full.
      *
      * Every mutable field is overwritten. Omitting [status] or [payload] clears the stored value rather than
      * preserving it, so a read-modify-write must send back every field it wants to keep. Use [updateEntity] to
      * change part of an entity.
      *
-     * @param entityId Identifier of the entity to replace.
+     * **Creating.** [className] is required to create; without it the server rejects the create (HTTP 400). On
+     * create, fields outside the projection are rejected.
+     *
+     * **Replacing.** [className] and [classLevel] are immutable assertions: if omitted nothing is checked, and a
+     * mismatch with the stored entity gives HTTP 400. On replace, stored fields outside the projection are kept.
+     *
+     * **Access (PAM).** With a non-blank [ifMatch] the token needs `update`. With a null or blank [ifMatch],
+     * creating needs `create` and replacing needs `update`; if you do not know whether the entity exists, grant
+     * both `create` and `update`. An `update`-only token on an absent id gets HTTP 403 (it used to get 404); pass
+     * `ifMatch = "*"` to get 412 instead. If you first read the record to get its eTag, that read needs `get`.
+     *
+     * **Concurrency.** Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use [createEntity] with an explicit id (HTTP 409 on conflict). For lost-update
+     * protection pass the read `eTag` as [ifMatch].
+     *
+     * **Realtime.** A create is delivered as a Set event with `PNDataSyncSetEventType.CREATE`, a replace as
+     * `UPDATE`.
+     *
+     * The result's `status` is the HTTP status code: 201 when created, 200 when replaced.
+     *
+     * @param entityId Identifier of the entity to create or replace.
      * @param classVersion Version of the class the payload conforms to.
      * @param status Optional status to store with the entity.
      * @param payload Optional replacement entity fields (arbitrary JSON object).
      * @param ifMatch Optional eTag last read, to fail the request when the entity changed since (`If-Match` header).
+     *   A null or blank value means no precondition: the call is a plain upsert and creates the entity if it does
+     *   not exist. Pass `"*"` to replace only an existing entity (412 if absent), or the stored `eTag` to replace
+     *   only that version (412 if it changed). Pass the eTag exactly as returned by the server. A malformed value
+     *   gives HTTP 400; a value with characters outside printable ASCII is rejected by the HTTP client before
+     *   sending, with a `PubNubException` and no HTTP status.
+     * @param className Entity class identifier. Required to create; on replace an optional assertion that must
+     *   match the stored class. When `null` it is not sent.
+     * @param classLevel Optional level at which the entity class is defined. Disambiguates a class defined at
+     *   more than one level when creating; on replace it must match the stored level. When `null` it is not sent.
      */
     fun setEntity(
         entityId: String,
@@ -161,6 +199,8 @@ interface DataSync {
         status: String? = null,
         payload: Any? = null,
         ifMatch: String? = null,
+        className: String? = null,
+        classLevel: PNDataSyncClassLevel? = null,
     ): SetEntity
 
     /**
@@ -180,8 +220,8 @@ interface DataSync {
      * @param className Optional entity class identifier. When `null` the server defaults it to `User`.
      *   When set it must be a `User` subclass.
      * @param classLevel Optional level at which the entity class is defined. Disambiguates a class defined
-     *   at more than one level. Create-only — not accepted by [setUser]. The built-in `User` class is
-     *   defined at the `GLOBAL` level.
+     *   at more than one level. Also accepted by [setUser] when it creates; on replace it must match the stored
+     *   level. The built-in `User` class is defined at the `GLOBAL` level.
      * @param status Optional user status.
      * @param payload Optional arbitrary JSON object payload. The payload is free-form, but the built-in `User`
      *   class indexes the `name` and `type` properties: populating them here makes the user filterable and
@@ -203,7 +243,11 @@ interface DataSync {
      * Remove a DataSync user by its id.
      *
      * @param userId Identifier of the user to remove.
-     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header).
+     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header). A null or blank value means no
+     *   precondition: the delete is unconditional. Pass the stored `eTag` to delete only that version (412 if it
+     *   changed). Pass the eTag exactly as returned by the server. A malformed value gives HTTP 400; a value with
+     *   characters outside printable ASCII is rejected by the HTTP client before sending, with a
+     *   `PubNubException` and no HTTP status.
      */
     fun removeUser(userId: String, ifMatch: String? = null): RemoveUser
 
@@ -274,7 +318,11 @@ interface DataSync {
      *
      * @param userId Identifier of the user to patch.
      * @param operations Non-empty list of JSON Patch operations to apply.
-     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header).
+     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header). A null or blank value means
+     *   no precondition: the patch is applied unconditionally. Pass the stored `eTag` to apply it only to that
+     *   version (412 if it changed). Pass the eTag exactly as returned by the server. A malformed value gives
+     *   HTTP 400; a value with characters outside printable ASCII is rejected by the HTTP client before sending,
+     *   with a `PubNubException` and no HTTP status.
      */
     fun updateUser(
         userId: String,
@@ -283,17 +331,52 @@ interface DataSync {
     ): UpdateUser
 
     /**
-     * Replaces a user in full.
+     * Creates the user at [userId] if it does not exist, otherwise replaces it in full.
      *
      * Every mutable field is overwritten. Omitting [status] or [payload] clears the stored value rather than
      * preserving it, so a read-modify-write must send back every field it wants to keep. Use [updateUser] to
      * change part of a user.
      *
-     * @param userId Identifier of the user to replace.
+     * **Creating.** With [className] omitted the built-in `User` class is used; it is defined at the `GLOBAL`
+     * level, so the only accepted [classLevel] is `GLOBAL` (or omit it), otherwise HTTP 400. With a `User`
+     * subclass [className], [classLevel] must equal that subclass's level. On create, fields outside the
+     * projection are rejected.
+     *
+     * **Replacing.** [className] and [classLevel] are immutable assertions: if omitted nothing is checked, and a
+     * mismatch with the stored user gives HTTP 400. For a `User` subclass, pass the concrete stored class. On
+     * replace, stored fields outside the projection are kept. An id that holds a different resource type (not a
+     * User) gives HTTP 404.
+     *
+     * **Access (PAM).** With a non-blank [ifMatch] the token needs `update`. With a null or blank [ifMatch],
+     * creating needs `create` and replacing needs `update`; if you do not know whether the user exists, grant
+     * both `create` and `update`. An `update`-only token on an absent id gets HTTP 403 (it used to get 404); pass
+     * `ifMatch = "*"` to get 412 instead. If you first read the record to get its eTag, that read needs `get`.
+     *
+     * **Concurrency.** Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use [createUser] with an explicit id (HTTP 409 on conflict). For lost-update
+     * protection pass the read `eTag` as [ifMatch].
+     *
+     * **Realtime.** A create is delivered as a Set event with `PNDataSyncSetEventType.CREATE`, a replace as
+     * `UPDATE`.
+     *
+     * The result's `status` is the HTTP status code: 201 when created, 200 when replaced.
+     *
+     * @param userId Identifier of the user to create or replace.
      * @param classVersion Version of the class the payload conforms to.
      * @param status Optional status to store with the user.
      * @param payload Optional replacement user fields (arbitrary JSON object).
      * @param ifMatch Optional eTag last read, to fail the request when the user changed since (`If-Match` header).
+     *   A null or blank value means no precondition: the call is a plain upsert and creates the user if it does
+     *   not exist. Pass `"*"` to replace only an existing user (412 if absent), or the stored `eTag` to replace
+     *   only that version (412 if it changed). Pass the eTag exactly as returned by the server. A malformed value
+     *   gives HTTP 400; a value with characters outside printable ASCII is rejected by the HTTP client before
+     *   sending, with a `PubNubException` and no HTTP status.
+     * @param className Optional entity class identifier. When creating with `null` the built-in `User` class is
+     *   used; when set it must be a `User` subclass. On replace an optional assertion that must match the stored
+     *   class. When `null` it is not sent.
+     * @param classLevel Optional level at which the entity class is defined. When creating it must be `GLOBAL`
+     *   (or `null`) for the built-in `User` class, or the subclass's level; on replace it must match the stored
+     *   level. When `null` it is not sent.
      */
     fun setUser(
         userId: String,
@@ -301,6 +384,8 @@ interface DataSync {
         status: String? = null,
         payload: Any? = null,
         ifMatch: String? = null,
+        className: String? = null,
+        classLevel: PNDataSyncClassLevel? = null,
     ): SetUser
 
     /**
@@ -320,8 +405,8 @@ interface DataSync {
      * @param className Optional entity class identifier. When `null` the server defaults it to `Channel`.
      *   When set it must be a `Channel` subclass.
      * @param classLevel Optional level at which the entity class is defined. Disambiguates a class defined
-     *   at more than one level. Create-only — not accepted by [setChannel]. The built-in `Channel` class is
-     *   defined at the `GLOBAL` level.
+     *   at more than one level. Also accepted by [setChannel] when it creates; on replace it must match the
+     *   stored level. The built-in `Channel` class is defined at the `GLOBAL` level.
      * @param status Optional channel status.
      * @param payload Optional arbitrary JSON object payload. The payload is free-form, but the default `Channel`
      *   class indexes the `name` and `type` properties: populating them here makes the channel filterable and
@@ -343,7 +428,11 @@ interface DataSync {
      * Remove a DataSync channel by its id.
      *
      * @param channelId Identifier of the channel to remove.
-     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header).
+     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header). A null or blank value means no
+     *   precondition: the delete is unconditional. Pass the stored `eTag` to delete only that version (412 if it
+     *   changed). Pass the eTag exactly as returned by the server. A malformed value gives HTTP 400; a value with
+     *   characters outside printable ASCII is rejected by the HTTP client before sending, with a
+     *   `PubNubException` and no HTTP status.
      */
     fun removeChannel(channelId: String, ifMatch: String? = null): RemoveChannel
 
@@ -413,7 +502,11 @@ interface DataSync {
      *
      * @param channelId Identifier of the channel to patch.
      * @param operations Non-empty list of JSON Patch operations to apply.
-     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header).
+     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header). A null or blank value means
+     *   no precondition: the patch is applied unconditionally. Pass the stored `eTag` to apply it only to that
+     *   version (412 if it changed). Pass the eTag exactly as returned by the server. A malformed value gives
+     *   HTTP 400; a value with characters outside printable ASCII is rejected by the HTTP client before sending,
+     *   with a `PubNubException` and no HTTP status.
      */
     fun updateChannel(
         channelId: String,
@@ -422,17 +515,52 @@ interface DataSync {
     ): UpdateChannel
 
     /**
-     * Replaces a channel in full.
+     * Creates the channel at [channelId] if it does not exist, otherwise replaces it in full.
      *
      * Every mutable field is overwritten. Omitting [status] or [payload] clears the stored value rather than
      * preserving it, so a read-modify-write must send back every field it wants to keep. Use [updateChannel] to
      * change part of a channel.
      *
-     * @param channelId Identifier of the channel to replace.
+     * **Creating.** With [className] omitted the built-in `Channel` class is used; it is defined at the `GLOBAL`
+     * level, so the only accepted [classLevel] is `GLOBAL` (or omit it), otherwise HTTP 400. With a `Channel`
+     * subclass [className], [classLevel] must equal that subclass's level. On create, fields outside the
+     * projection are rejected.
+     *
+     * **Replacing.** [className] and [classLevel] are immutable assertions: if omitted nothing is checked, and a
+     * mismatch with the stored channel gives HTTP 400. For a `Channel` subclass, pass the concrete stored class.
+     * On replace, stored fields outside the projection are kept. An id that holds a different resource type (not
+     * a Channel) gives HTTP 404.
+     *
+     * **Access (PAM).** With a non-blank [ifMatch] the token needs `update`. With a null or blank [ifMatch],
+     * creating needs `create` and replacing needs `update`; if you do not know whether the channel exists, grant
+     * both `create` and `update`. An `update`-only token on an absent id gets HTTP 403 (it used to get 404); pass
+     * `ifMatch = "*"` to get 412 instead. If you first read the record to get its eTag, that read needs `get`.
+     *
+     * **Concurrency.** Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use [createChannel] with an explicit id (HTTP 409 on conflict). For lost-update
+     * protection pass the read `eTag` as [ifMatch].
+     *
+     * **Realtime.** A create is delivered as a Set event with `PNDataSyncSetEventType.CREATE`, a replace as
+     * `UPDATE`.
+     *
+     * The result's `status` is the HTTP status code: 201 when created, 200 when replaced.
+     *
+     * @param channelId Identifier of the channel to create or replace.
      * @param classVersion Version of the class the payload conforms to.
      * @param status Optional status to store with the channel.
      * @param payload Optional replacement channel fields (arbitrary JSON object).
      * @param ifMatch Optional eTag last read, to fail the request when the channel changed since (`If-Match` header).
+     *   A null or blank value means no precondition: the call is a plain upsert and creates the channel if it does
+     *   not exist. Pass `"*"` to replace only an existing channel (412 if absent), or the stored `eTag` to replace
+     *   only that version (412 if it changed). Pass the eTag exactly as returned by the server. A malformed value
+     *   gives HTTP 400; a value with characters outside printable ASCII is rejected by the HTTP client before
+     *   sending, with a `PubNubException` and no HTTP status.
+     * @param className Optional entity class identifier. When creating with `null` the built-in `Channel` class
+     *   is used; when set it must be a `Channel` subclass. On replace an optional assertion that must match the
+     *   stored class. When `null` it is not sent.
+     * @param classLevel Optional level at which the entity class is defined. When creating it must be `GLOBAL`
+     *   (or `null`) for the built-in `Channel` class, or the subclass's level; on replace it must match the stored
+     *   level. When `null` it is not sent.
      */
     fun setChannel(
         channelId: String,
@@ -440,6 +568,8 @@ interface DataSync {
         status: String? = null,
         payload: Any? = null,
         ifMatch: String? = null,
+        className: String? = null,
+        classLevel: PNDataSyncClassLevel? = null,
     ): SetChannel
 
     /**
@@ -482,7 +612,11 @@ interface DataSync {
      * Remove a DataSync membership by its id.
      *
      * @param membershipId Identifier of the membership to remove.
-     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header).
+     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header). A null or blank value means no
+     *   precondition: the delete is unconditional. Pass the stored `eTag` to delete only that version (412 if it
+     *   changed). Pass the eTag exactly as returned by the server. A malformed value gives HTTP 400; a value with
+     *   characters outside printable ASCII is rejected by the HTTP client before sending, with a
+     *   `PubNubException` and no HTTP status.
      */
     fun removeMembership(membershipId: String, ifMatch: String? = null): RemoveMembership
 
@@ -550,7 +684,11 @@ interface DataSync {
      *
      * @param membershipId Identifier of the membership to patch.
      * @param operations Non-empty list of JSON Patch operations to apply.
-     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header).
+     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header). A null or blank value means
+     *   no precondition: the patch is applied unconditionally. Pass the stored `eTag` to apply it only to that
+     *   version (412 if it changed). Pass the eTag exactly as returned by the server. A malformed value gives
+     *   HTTP 400; a value with characters outside printable ASCII is rejected by the HTTP client before sending,
+     *   with a `PubNubException` and no HTTP status.
      */
     fun updateMembership(
         membershipId: String,
@@ -559,21 +697,52 @@ interface DataSync {
     ): UpdateMembership
 
     /**
-     * Replaces a membership in full.
+     * Creates the membership at [membershipId] if it does not exist, otherwise replaces it in full.
      *
      * Every mutable field is overwritten. Omitting [status] or [payload] clears the stored value rather than
      * preserving it, so a read-modify-write must send back every field it wants to keep. This cannot re-point
      * or reclassify a membership — the linked channel/user and the relationship class are immutable. Use
      * [updateMembership] to change part of a membership.
      *
-     * @param membershipId Identifier of the membership to replace.
+     * **Creating.** [channelId] and [userId] are required to create; without them the server rejects the create
+     * (HTTP 400). A missing channel or user gives HTTP 404. If the same channel-user pair is already stored under
+     * another id the call fails with HTTP 409. On create, fields outside the projection are rejected.
+     *
+     * **Replacing.** [channelId] and [userId] are immutable assertions: if omitted nothing is checked, and a
+     * mismatch with the stored membership gives HTTP 400. On replace, stored fields outside the projection are
+     * kept. An id that holds a different resource type (not a Membership) gives HTTP 404.
+     *
+     * **Access (PAM).** With a non-blank [ifMatch] the token needs `update`. With a null or blank [ifMatch],
+     * creating needs `create` and replacing needs `update`; if you do not know whether the membership exists,
+     * grant both `create` and `update`. An `update`-only token on an absent id gets HTTP 403 (it used to get
+     * 404); pass `ifMatch = "*"` to get 412 instead. If you first read the record to get its eTag, that read needs
+     * `get`.
+     *
+     * **Concurrency.** Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use [createMembership] with an explicit id (HTTP 409 on conflict). For lost-update
+     * protection pass the read `eTag` as [ifMatch].
+     *
+     * **Realtime.** A create is delivered as a Set event with `PNDataSyncSetEventType.CREATE`, a replace as
+     * `UPDATE`.
+     *
+     * The result's `status` is the HTTP status code: 201 when created, 200 when replaced.
+     *
+     * @param membershipId Identifier of the membership to create or replace.
      * @param classVersion Version of the `Membership` class the payload conforms to. Currently only version
      *   `1` exists — pass `1`. New versions may be introduced in the future; when one is, opt in by passing
      *   its number.
      * @param status Optional status to store with the membership.
      * @param payload Optional replacement membership fields (arbitrary JSON object).
      * @param ifMatch Optional eTag last read, to fail the request when the membership changed since
-     *   (`If-Match` header).
+     *   (`If-Match` header). A null or blank value means no precondition: the call is a plain upsert and creates
+     *   the membership if it does not exist. Pass `"*"` to replace only an existing membership (412 if absent), or
+     *   the stored `eTag` to replace only that version (412 if it changed). Pass the eTag exactly as returned by
+     *   the server. A malformed value gives HTTP 400; a value with characters outside printable ASCII is rejected
+     *   by the HTTP client before sending, with a `PubNubException` and no HTTP status.
+     * @param channelId Identifier of the Channel (entity A) to link. Required to create; on replace an optional
+     *   assertion that must match the stored channel. When `null` it is not sent.
+     * @param userId Identifier of the User (entity B) to link. Required to create; on replace an optional
+     *   assertion that must match the stored user. When `null` it is not sent.
      */
     fun setMembership(
         membershipId: String,
@@ -581,6 +750,8 @@ interface DataSync {
         status: String? = null,
         payload: Any? = null,
         ifMatch: String? = null,
+        channelId: String? = null,
+        userId: String? = null,
     ): SetMembership
 
     /**
@@ -625,7 +796,11 @@ interface DataSync {
      * Remove a DataSync relationship by its id.
      *
      * @param relationshipId Identifier of the relationship to remove.
-     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header).
+     * @param ifMatch Optional eTag for a conditional remove (`If-Match` header). A null or blank value means no
+     *   precondition: the delete is unconditional. Pass the stored `eTag` to delete only that version (412 if it
+     *   changed). Pass the eTag exactly as returned by the server. A malformed value gives HTTP 400; a value with
+     *   characters outside printable ASCII is rejected by the HTTP client before sending, with a
+     *   `PubNubException` and no HTTP status.
      */
     fun removeRelationship(relationshipId: String, ifMatch: String? = null): RemoveRelationship
 
@@ -694,7 +869,11 @@ interface DataSync {
      *
      * @param relationshipId Identifier of the relationship to patch.
      * @param operations Non-empty list of JSON Patch operations to apply.
-     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header).
+     * @param ifMatch Optional eTag for optimistic concurrency (`If-Match` header). A null or blank value means
+     *   no precondition: the patch is applied unconditionally. Pass the stored `eTag` to apply it only to that
+     *   version (412 if it changed). Pass the eTag exactly as returned by the server. A malformed value gives
+     *   HTTP 400; a value with characters outside printable ASCII is rejected by the HTTP client before sending,
+     *   with a `PubNubException` and no HTTP status.
      */
     fun updateRelationship(
         relationshipId: String,
@@ -703,20 +882,54 @@ interface DataSync {
     ): UpdateRelationship
 
     /**
-     * Replaces a relationship in full.
+     * Creates the relationship at [relationshipId] if it does not exist, otherwise replaces it in full.
      *
      * Every mutable field is overwritten. Omitting [status] or [payload] clears the stored value rather than
      * preserving it, so a read-modify-write must send back every field it wants to keep. This cannot re-point
-     * or reclassify a relationship — the two linked entities (`entityAId` / `entityBId`) and the relationship
+     * or reclassify a relationship — the two linked entities ([entityAId] / [entityBId]) and the relationship
      * class are immutable. Use [updateRelationship] to change part of a relationship.
      *
-     * @param relationshipId Identifier of the relationship to replace.
+     * **Creating.** [entityAId], [entityBId] and [className] are required to create; without them the server
+     * rejects the create (HTTP 400). A missing entity or class version gives HTTP 404. If the same pair is already
+     * stored under another id the call fails with HTTP 409. On create, fields outside the projection are rejected.
+     *
+     * **Replacing.** [entityAId], [entityBId] and [className] are immutable assertions: if omitted nothing is
+     * checked, and a mismatch with the stored relationship gives HTTP 400. [entityAId] / [entityBId] are compared
+     * per side on replace; pass them in the order the relationship was created, or omit them. Swapped sides give
+     * HTTP 400 even for the same pair. On replace, stored fields outside the projection are kept.
+     *
+     * **Access (PAM).** With a non-blank [ifMatch] the token needs `update`. With a null or blank [ifMatch],
+     * creating needs `create` and replacing needs `update`; if you do not know whether the relationship exists,
+     * grant both `create` and `update`. An `update`-only token on an absent id gets HTTP 403 (it used to get
+     * 404); pass `ifMatch = "*"` to get 412 instead. If you first read the record to get its eTag, that read needs
+     * `get`.
+     *
+     * **Concurrency.** Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use [createRelationship] with an explicit id (HTTP 409 on conflict). For lost-update
+     * protection pass the read `eTag` as [ifMatch].
+     *
+     * **Realtime.** A create is delivered as a Set event with `PNDataSyncSetEventType.CREATE`, a replace as
+     * `UPDATE`.
+     *
+     * The result's `status` is the HTTP status code: 201 when created, 200 when replaced.
+     *
+     * @param relationshipId Identifier of the relationship to create or replace.
      * @param classVersion Version of the relationship class the payload conforms to. Relationship classes are
      *   versioned (an integer `>= 1`); pass the version of the class you are targeting.
      * @param status Optional status to store with the relationship.
      * @param payload Optional replacement relationship fields (arbitrary JSON object).
      * @param ifMatch Optional eTag last read, to fail the request when the relationship changed since
-     *   (`If-Match` header).
+     *   (`If-Match` header). A null or blank value means no precondition: the call is a plain upsert and creates
+     *   the relationship if it does not exist. Pass `"*"` to replace only an existing relationship (412 if
+     *   absent), or the stored `eTag` to replace only that version (412 if it changed). Pass the eTag exactly as
+     *   returned by the server. A malformed value gives HTTP 400; a value with characters outside printable ASCII
+     *   is rejected by the HTTP client before sending, with a `PubNubException` and no HTTP status.
+     * @param entityAId Identifier of entity A to link. Required to create; on replace an optional assertion that
+     *   must match the stored side A. When `null` it is not sent.
+     * @param entityBId Identifier of entity B to link. Required to create; on replace an optional assertion that
+     *   must match the stored side B. When `null` it is not sent.
+     * @param className Relationship class identifier. Required to create; on replace an optional assertion that
+     *   must match the stored class. When `null` it is not sent.
      */
     fun setRelationship(
         relationshipId: String,
@@ -724,5 +937,8 @@ interface DataSync {
         status: String? = null,
         payload: Any? = null,
         ifMatch: String? = null,
+        entityAId: String? = null,
+        entityBId: String? = null,
+        className: String? = null,
     ): SetRelationship
 }

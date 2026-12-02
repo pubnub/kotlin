@@ -86,7 +86,7 @@ class GetMembershipsEndpoint internal constructor(
     ): PNDataSyncGetMembershipsResult {
         return input.body()!!.let {
             PNDataSyncGetMembershipsResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
                 next = PNDataSyncPage(
                     cursor = it.meta?.nextCursor,

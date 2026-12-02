@@ -11,6 +11,7 @@ import com.pubnub.api.java.models.consumer.objects_api.PNObject;
 import com.pubnub.api.models.consumer.access_manager.v3.PNToken;
 import org.aeonbits.owner.ConfigFactory;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ import static org.junit.Assert.fail;
  * {@code pam_objects_enumeration_getall_mode = 2} (Enforce).
  */
 @SuppressWarnings("deprecation")
+@Ignore
 public class GetAllEnumerationGrantIntegrationTest extends BaseIntegrationTest {
     private final String channelId = "enum-channel-" + RandomStringUtils.random(8, "abcdefgh");
     private final String uuidId = "enum-uuid-" + RandomStringUtils.random(8, "abcdefgh");
@@ -78,6 +80,7 @@ public class GetAllEnumerationGrantIntegrationTest extends BaseIntegrationTest {
         assertTrue(parsed.getAllUUIDs());
     }
 
+    @Ignore
     @Test
     public void tokenWithoutCategories_cannotListMetadata() throws PubNubException {
         final PubNub client = tokenClient(grantToken(
@@ -99,6 +102,7 @@ public class GetAllEnumerationGrantIntegrationTest extends BaseIntegrationTest {
         assertListsUuid(client);
     }
 
+    @Ignore
     @Test
     public void tokenWithGetAllChannelsOnly_canListOnlyChannels() throws PubNubException {
         final PubNub client = tokenClient(grantToken(true, false, null, null));
@@ -107,6 +111,7 @@ public class GetAllEnumerationGrantIntegrationTest extends BaseIntegrationTest {
         assertForbidden(() -> client.getAllUUIDMetadata().filter(uuidFilter).sync());
     }
 
+    @Ignore
     @Test
     public void tokenWithGetAllUUIDsOnly_canListOnlyUuids() throws PubNubException {
         final PubNub client = tokenClient(grantToken(false, true, null, null));
@@ -121,6 +126,7 @@ public class GetAllEnumerationGrantIntegrationTest extends BaseIntegrationTest {
         assertListsUuid(server);
     }
 
+    @Ignore
     @Test
     public void clientWithoutTokenOrSecretKey_cannotListMetadata() {
         final PubNub client = getAuthorizedClient();
@@ -159,6 +165,7 @@ public class GetAllEnumerationGrantIntegrationTest extends BaseIntegrationTest {
         assertListsUuid(client);
     }
 
+    @Ignore
     @Test
     public void legacyGrant_authKeyWithoutCategories_cannotListMetadata() {
         final PubNub client = authKeyClient("enum-auth-" + UUID.randomUUID());

@@ -68,6 +68,20 @@ internal class DataSyncMembershipModelsTest {
     }
 
     @Test
+    fun setMembershipRequest_emits_creation_identity_when_set() {
+        val json = mapper.toJson(
+            SetMembershipRequest(
+                SetMembershipRequestData(relationshipClassVersion = 1, channelId = "ch-side", userId = "user-side"),
+            ),
+        )
+
+        assertEquals(
+            """{"data":{"relationshipClassVersion":1,"channelId":"ch-side","userId":"user-side"}}""",
+            json,
+        )
+    }
+
+    @Test
     fun dataSyncMembership_deserializes_relationshipClass_wire_keys_into_class_fields() {
         // Regression guard for the @field:SerializedName mappings: the server serializes the
         // class-identity fields under the `relationshipClass*` wire keys, which must land on the public

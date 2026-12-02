@@ -51,12 +51,12 @@ internal class DataSyncExtractedMessageDeserializerTest {
         }
         """.trimIndent()
 
-    private fun deleteBody(type: String) =
+    private fun deleteBody(type: String, extraData: String = "") =
         """
         {
           "version": "1.0",
           "metadata": { "event": "delete", "type": "$type" },
-          "data": { "id": "id-1", "deletedAt": "2026-03-01T00:00:00Z" }
+          "data": { "id": "id-1", "deletedAt": "2026-03-01T00:00:00Z"$extraData }
         }
         """.trimIndent()
 
@@ -148,6 +148,87 @@ internal class DataSyncExtractedMessageDeserializerTest {
     @Test
     fun `delete relationship maps to delete relationship leaf`() {
         assertInstanceOf(PNDeleteDataSyncRelationshipEventMessage::class.java, parse(deleteBody("relationship")))
+    }
+
+    @Test
+    fun `delete membership carries channelId and userId`() {
+        val result = parse(deleteBody("membership", """, "channelId": "ch-1", "userId": "u-1""""))
+        val leaf = assertInstanceOf(PNDeleteDataSyncMembershipEventMessage::class.java, result)
+        assertEquals("id-1", leaf.id)
+        assertEquals("2026-03-01T00:00:00Z", leaf.deletedAt)
+        assertEquals("ch-1", leaf.channelId)
+        assertEquals("u-1", leaf.userId)
+    }
+
+    @Test
+    fun `delete relationship carries entityAId and entityBId`() {
+        val result = parse(deleteBody("relationship", """, "entityAId": "a-1", "entityBId": "b-1""""))
+        val leaf = assertInstanceOf(PNDeleteDataSyncRelationshipEventMessage::class.java, result)
+        assertEquals("id-1", leaf.id)
+        assertEquals("2026-03-01T00:00:00Z", leaf.deletedAt)
+        assertEquals("a-1", leaf.entityAId)
+        assertEquals("b-1", leaf.entityBId)
+    }
+
+    @Test
+    fun `delete membership without endpoint ids maps to empty strings`() {
+        val leaf = assertInstanceOf(PNDeleteDataSyncMembershipEventMessage::class.java, parse(deleteBody("membership")))
+        assertEquals("id-1", leaf.id)
+        assertEquals("", leaf.channelId)
+        assertEquals("", leaf.userId)
+    }
+
+    @Test
+    fun `delete relationship without endpoint ids maps to empty strings`() {
+        val leaf =
+            assertInstanceOf(PNDeleteDataSyncRelationshipEventMessage::class.java, parse(deleteBody("relationship")))
+        assertEquals("id-1", leaf.id)
+        assertEquals("", leaf.entityAId)
+        assertEquals("", leaf.entityBId)
+    }
+
+    @Test
+    fun `delete membership ignores relationship-style keys`() {
+        val result = parse(deleteBody("membership", """, "entityAId": "a-1", "entityBId": "b-1""""))
+        val leaf = assertInstanceOf(PNDeleteDataSyncMembershipEventMessage::class.java, result)
+        assertEquals("", leaf.channelId)
+        assertEquals("", leaf.userId)
+    }
+
+    @Test
+    fun `delete relationship ignores membership-style keys`() {
+        val result = parse(deleteBody("relationship", """, "channelId": "ch-1", "userId": "u-1""""))
+        val leaf = assertInstanceOf(PNDeleteDataSyncRelationshipEventMessage::class.java, result)
+        assertEquals("", leaf.entityAId)
+        assertEquals("", leaf.entityBId)
+    }
+
+    @Test
+    fun `delete membership with object-typed userId still delivers`() {
+        val result = parse(deleteBody("membership", """, "channelId": "ch-1", "userId": {"id": "u-1"}"""))
+        val leaf = assertInstanceOf(PNDeleteDataSyncMembershipEventMessage::class.java, result)
+        assertEquals("id-1", leaf.id)
+        assertEquals("2026-03-01T00:00:00Z", leaf.deletedAt)
+        assertEquals("ch-1", leaf.channelId)
+        assertEquals("", leaf.userId)
+    }
+
+    @Test
+    fun `delete membership with number and null endpoint ids maps them to empty strings`() {
+        val result = parse(deleteBody("membership", """, "channelId": 42, "userId": null"""))
+        val leaf = assertInstanceOf(PNDeleteDataSyncMembershipEventMessage::class.java, result)
+        assertEquals("id-1", leaf.id)
+        assertEquals("", leaf.channelId)
+        assertEquals("", leaf.userId)
+    }
+
+    @Test
+    fun `delete relationship with array-typed entityAId still delivers`() {
+        val result = parse(deleteBody("relationship", """, "entityAId": ["a-1"], "entityBId": "b-1""""))
+        val leaf = assertInstanceOf(PNDeleteDataSyncRelationshipEventMessage::class.java, result)
+        assertEquals("id-1", leaf.id)
+        assertEquals("", leaf.entityAId)
+        assertEquals("b-1", leaf.entityBId)
     }
 
     @Test

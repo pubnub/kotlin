@@ -27,8 +27,9 @@ data class PNDataSyncEventResult(
 /**
  * Sealed hierarchy of DataSync realtime change events.
  *
- * There is one Set leaf (carrying the full current snapshot) and one Delete leaf (carrying only
- * `{id, deletedAt}`) per DataSync element type, plus [PNUnknownDataSyncEventMessage] for
+ * There is one Set leaf (carrying the full current snapshot) and one Delete leaf (carrying
+ * `{id, deletedAt}`; membership and relationship deletes also carry both endpoint ids) per DataSync
+ * element type, plus [PNUnknownDataSyncEventMessage] for
  * forward-compatibility. Because the backend `type` set can grow in a future server version, an
  * exhaustive `when` over this hierarchy **must** include an `else` / [PNUnknownDataSyncEventMessage]
  * branch — that is what keeps future server-side additions non-breaking.
@@ -261,17 +262,23 @@ data class PNSetDataSyncMembershipEventMessage(
 /**
  * A DataSync Membership `delete` event (wire `type:"membership"`).
  *
- * **Backend limitation:** the delete wire carries only `{id, deletedAt}` — no `channelId`/`userId`, and no
- * A/B side marker. The peer endpoint id is **not recoverable from a delete event alone**, and the
- * subscriber cannot tell from the payload whether the ref-channel it arrived on was the channel (A) or the
- * user (B) endpoint. To resolve the peer on delete, maintain a local `membershipId -> (channelId, userId)`
- * map populated from the Set events (which do carry both refs) and look up by [id].
+ * The event is published to **both** endpoint ref-channels (the channel's ref and the user's ref) and
+ * carries both endpoint ids, so a subscriber on the channel learns which user left from [userId] (and a
+ * subscriber on the user learns which channel it left from [channelId]). The wire has no "which side am I"
+ * marker: compare the ids with the ref you subscribed to.
  *
  * **Cascade:** deleting a Channel/User (or Entity) also emits a separate membership-delete event of this
- * shape for each affected membership, routed to both endpoint refs — so a subscriber on the surviving peer
- * also sees the membership vanish. One logical delete can therefore produce multiple delete events, with
- * no cross-object ordering guarantee. Do not treat this leaf as implying its own endpoint was the object
- * that was deleted.
+ * shape (endpoint ids included) for each affected membership, routed to both endpoint refs — so a
+ * subscriber on the surviving peer also sees the membership vanish. One logical delete can therefore
+ * produce multiple delete events, with no cross-object ordering guarantee. Do not treat this leaf as
+ * implying its own endpoint was the object that was deleted.
+ *
+ * @property id identifier of the deleted membership.
+ * @property deletedAt date and time the membership was deleted.
+ * @property channelId identifier of the Channel (A endpoint). `""` only if the event did not carry it as
+ *   a string (a server that predates endpoint ids on delete events; not expected on current servers).
+ * @property userId identifier of the User (B endpoint). `""` only if the event did not carry it as a
+ *   string (see [channelId]).
  */
 data class PNDeleteDataSyncMembershipEventMessage(
     override val source: String,
@@ -282,6 +289,8 @@ data class PNDeleteDataSyncMembershipEventMessage(
     override val classVersion: Int?,
     val id: String,
     val deletedAt: String,
+    val channelId: String,
+    val userId: String,
 ) : PNDataSyncEventMessage()
 
 /**
@@ -305,14 +314,20 @@ data class PNSetDataSyncRelationshipEventMessage(
 /**
  * A DataSync Relationship `delete` event (wire `type:"relationship"`).
  *
- * **Backend limitation:** the delete wire carries only `{id, deletedAt}` — no `entityAId`/`entityBId`, and
- * no A/B side marker. The peer endpoint id is **not recoverable from a delete event alone**. To resolve
- * the peer on delete, maintain a local `relationshipId -> (entityAId, entityBId)` map populated from the
- * Set events (which do carry both refs) and look up by [id].
+ * The event is published to **both** endpoint ref-channels and carries both endpoint ids ([entityAId] /
+ * [entityBId]). A Relationship is not directional and the wire has no "which side am I" marker: compare
+ * the ids with the ref you subscribed to to find the peer.
  *
- * **Cascade:** deleting an endpoint entity also emits a separate relationship-delete of this shape for
- * each affected relationship, routed to both endpoint refs. See
+ * **Cascade:** deleting an endpoint entity also emits a separate relationship-delete of this shape
+ * (endpoint ids included) for each affected relationship, routed to both endpoint refs. See
  * [PNDeleteDataSyncMembershipEventMessage] for the fan-out/ordering caveats.
+ *
+ * @property id identifier of the deleted relationship.
+ * @property deletedAt date and time the relationship was deleted.
+ * @property entityAId identifier of the side-A endpoint. `""` only if the event did not carry it as a
+ *   string (a server that predates endpoint ids on delete events; not expected on current servers).
+ * @property entityBId identifier of the side-B endpoint. `""` only if the event did not carry it as a
+ *   string (see [entityAId]).
  */
 data class PNDeleteDataSyncRelationshipEventMessage(
     override val source: String,
@@ -323,6 +338,8 @@ data class PNDeleteDataSyncRelationshipEventMessage(
     override val classVersion: Int?,
     val id: String,
     val deletedAt: String,
+    val entityAId: String,
+    val entityBId: String,
 ) : PNDataSyncEventMessage()
 
 /**

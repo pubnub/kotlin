@@ -7,6 +7,8 @@ import com.pubnub.api.logging.LogConfig
 import com.pubnub.api.logging.LogMessage
 import com.pubnub.api.logging.LogMessageContent
 import com.pubnub.api.models.consumer.pubsub.datasync.PNDataSyncEventResult
+import com.pubnub.api.models.consumer.pubsub.datasync.PNDeleteDataSyncMembershipEventMessage
+import com.pubnub.api.models.consumer.pubsub.datasync.PNDeleteDataSyncRelationshipEventMessage
 import com.pubnub.api.models.consumer.pubsub.datasync.PNDeleteDataSyncUserEventMessage
 import com.pubnub.api.models.consumer.pubsub.datasync.PNSetDataSyncMembershipEventMessage
 import com.pubnub.api.models.consumer.pubsub.datasync.PNSetDataSyncUserEventMessage
@@ -103,6 +105,56 @@ class SubscribeMessageProcessorDataSyncTest {
         assertThat(leaf, instanceOf(PNSetDataSyncMembershipEventMessage::class.java))
         assertThat((leaf as PNSetDataSyncMembershipEventMessage).data.channelId, iz("ch-1"))
         assertThat(leaf.data.userId, iz("u-1"))
+    }
+
+    @Test
+    fun `e5 membership delete carries both endpoint refs`() {
+        val data =
+            """
+            {"version":"1.0","metadata":{"source":"data-sync","event":"delete","type":"membership",
+             "className":"Membership","classLevel":"Global","classVersion":1},
+             "data":{"id":"m-1","deletedAt":"2026-03-01T00:00:00Z","channelId":"channel-ref","userId":"user-ref"}}
+            """.trimIndent()
+        val result = messageProcessor().processIncomingPayload(dataSyncMessage(data))
+        val leaf = (result as PNDataSyncEventResult).extractedMessage
+        assertThat(leaf, instanceOf(PNDeleteDataSyncMembershipEventMessage::class.java))
+        leaf as PNDeleteDataSyncMembershipEventMessage
+        assertThat(leaf.id, iz("m-1"))
+        assertThat(leaf.channelId, iz("channel-ref"))
+        assertThat(leaf.userId, iz("user-ref"))
+    }
+
+    @Test
+    fun `e5 relationship delete carries both endpoint refs`() {
+        val data =
+            """
+            {"version":"1.0","metadata":{"source":"data-sync","event":"delete","type":"relationship",
+             "className":"HasItems","classLevel":"SubKey","classVersion":1},
+             "data":{"id":"r-1","deletedAt":"2026-03-01T00:00:00Z","entityAId":"entityA-ref","entityBId":"entityB-ref"}}
+            """.trimIndent()
+        val result = messageProcessor().processIncomingPayload(dataSyncMessage(data))
+        val leaf = (result as PNDataSyncEventResult).extractedMessage
+        assertThat(leaf, instanceOf(PNDeleteDataSyncRelationshipEventMessage::class.java))
+        leaf as PNDeleteDataSyncRelationshipEventMessage
+        assertThat(leaf.id, iz("r-1"))
+        assertThat(leaf.entityAId, iz("entityA-ref"))
+        assertThat(leaf.entityBId, iz("entityB-ref"))
+    }
+
+    @Test
+    fun `e5 delete with object-typed userId is delivered, not dropped`() {
+        val data =
+            """
+            {"version":"1.0","metadata":{"event":"delete","type":"membership"},
+             "data":{"id":"m-1","deletedAt":"2026-03-01T00:00:00Z","channelId":"channel-ref","userId":{"id":"u-1"}}}
+            """.trimIndent()
+        val result = messageProcessor().processIncomingPayload(dataSyncMessage(data))
+        assertThat(result, instanceOf(PNDataSyncEventResult::class.java))
+        val leaf = (result as PNDataSyncEventResult).extractedMessage as PNDeleteDataSyncMembershipEventMessage
+        assertThat(leaf.id, iz("m-1"))
+        assertThat(leaf.deletedAt, iz("2026-03-01T00:00:00Z"))
+        assertThat(leaf.channelId, iz("channel-ref"))
+        assertThat(leaf.userId, iz(""))
     }
 
     @Test

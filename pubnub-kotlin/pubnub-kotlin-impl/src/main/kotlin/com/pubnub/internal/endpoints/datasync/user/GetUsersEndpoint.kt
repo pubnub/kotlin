@@ -12,7 +12,6 @@ import com.pubnub.api.models.consumer.datasync.user.PNDataSyncUser
 import com.pubnub.api.retry.RetryableEndpointGroup
 import com.pubnub.internal.EndpointCore
 import com.pubnub.internal.PubNubImpl
-import com.pubnub.internal.datasync.requireClassNameNotBlankIfSet
 import com.pubnub.internal.datasync.requireNoBlankSortProperty
 import com.pubnub.internal.logging.LoggerManager
 import com.pubnub.internal.logging.PNLogger
@@ -38,7 +37,6 @@ class GetUsersEndpoint internal constructor(
 
     override fun validateParams() {
         super.validateParams()
-        className.requireClassNameNotBlankIfSet()
         sort.requireNoBlankSortProperty()
     }
 
@@ -87,7 +85,7 @@ class GetUsersEndpoint internal constructor(
     override fun createResponse(input: Response<EntitiesEnvelope<PNDataSyncUser>>): PNDataSyncGetUsersResult {
         return input.body()!!.let {
             PNDataSyncGetUsersResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
                 next = PNDataSyncPage(
                     cursor = it.meta?.nextCursor,

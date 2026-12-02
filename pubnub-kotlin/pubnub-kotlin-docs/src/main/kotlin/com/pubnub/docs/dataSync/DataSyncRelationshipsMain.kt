@@ -95,7 +95,7 @@ class DataSyncRelationshipsMain {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced relationship ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted relationship ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end

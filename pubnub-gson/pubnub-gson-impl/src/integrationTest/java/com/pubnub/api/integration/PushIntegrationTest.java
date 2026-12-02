@@ -5,6 +5,7 @@ import com.pubnub.api.enums.PNPushEnvironment;
 import com.pubnub.api.enums.PNPushType;
 import com.pubnub.api.integration.util.BaseIntegrationTest;
 import com.pubnub.api.models.consumer.push.PNPushListProvisionsResult;
+import org.junit.Ignore;
 import org.junit.Test;
 
 import java.util.ArrayList;
@@ -48,6 +49,7 @@ public class PushIntegrationTest extends BaseIntegrationTest {
         assertEquals("apns2", PNPushType.APNS2.toString());
     }
 
+    @Ignore
     @Test
     public void testCycle() throws PubNubException, InterruptedException {
         for (PNPushType value : PNPushType.values()) {

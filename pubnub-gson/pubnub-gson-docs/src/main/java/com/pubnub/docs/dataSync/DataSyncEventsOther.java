@@ -56,13 +56,17 @@ public class DataSyncEventsOther extends SnippetBase {
                     System.out.println("Channel " + deleted.getId() + " deleted at " + deleted.getDeletedAt());
                 } else if (message instanceof PNDeleteDataSyncMembershipEventMessage) {
                     PNDeleteDataSyncMembershipEventMessage deleted = (PNDeleteDataSyncMembershipEventMessage) message;
-                    System.out.println("Membership " + deleted.getId() + " deleted at " + deleted.getDeletedAt());
+                    System.out.println("Membership " + deleted.getId()
+                            + " (user " + deleted.getUserId() + " in channel " + deleted.getChannelId() + ")"
+                            + " deleted at " + deleted.getDeletedAt());
                 } else if (message instanceof PNDeleteDataSyncEntityEventMessage) {
                     PNDeleteDataSyncEntityEventMessage deleted = (PNDeleteDataSyncEntityEventMessage) message;
                     System.out.println("Entity " + deleted.getId() + " deleted at " + deleted.getDeletedAt());
                 } else if (message instanceof PNDeleteDataSyncRelationshipEventMessage) {
                     PNDeleteDataSyncRelationshipEventMessage deleted = (PNDeleteDataSyncRelationshipEventMessage) message;
-                    System.out.println("Relationship " + deleted.getId() + " deleted at " + deleted.getDeletedAt());
+                    System.out.println("Relationship " + deleted.getId()
+                            + " (" + deleted.getEntityAId() + " <-> " + deleted.getEntityBId() + ")"
+                            + " deleted at " + deleted.getDeletedAt());
                 } else {
                     System.out.println("Unknown DataSync event of type " + message.getType());
                 }

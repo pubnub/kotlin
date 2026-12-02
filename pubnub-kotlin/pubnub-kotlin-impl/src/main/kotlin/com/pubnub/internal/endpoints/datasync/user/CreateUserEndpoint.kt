@@ -10,7 +10,6 @@ import com.pubnub.api.models.consumer.datasync.user.PNDataSyncUser
 import com.pubnub.api.retry.RetryableEndpointGroup
 import com.pubnub.internal.EndpointCore
 import com.pubnub.internal.PubNubImpl
-import com.pubnub.internal.datasync.requireClassNameNotBlankIfSet
 import com.pubnub.internal.logging.LoggerManager
 import com.pubnub.internal.logging.PNLogger
 import com.pubnub.internal.models.server.datasync.CreateUserRequest
@@ -32,11 +31,6 @@ class CreateUserEndpoint internal constructor(
     private val payload: Any?,
 ) : EndpointCore<EntityEnvelope<PNDataSyncUser>, PNDataSyncCreateUserResult>(pubnub), CreateUser {
     private val log: PNLogger = LoggerManager.instance.getLogger(pubnub.logConfig, this::class.java)
-
-    override fun validateParams() {
-        super.validateParams()
-        className.requireClassNameNotBlankIfSet()
-    }
 
     override fun doWork(queryParams: HashMap<String, String>): Call<EntityEnvelope<PNDataSyncUser>> {
         log.debug(
@@ -76,7 +70,7 @@ class CreateUserEndpoint internal constructor(
     override fun createResponse(input: Response<EntityEnvelope<PNDataSyncUser>>): PNDataSyncCreateUserResult {
         return input.body()!!.let {
             PNDataSyncCreateUserResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

@@ -2,9 +2,14 @@ package com.pubnub.internal.endpoints.datasync.relationship
 
 import com.github.tomakehurst.wiremock.client.WireMock.aResponse
 import com.github.tomakehurst.wiremock.client.WireMock.absent
+import com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor
+import com.github.tomakehurst.wiremock.client.WireMock.anyUrl
 import com.github.tomakehurst.wiremock.client.WireMock.delete
 import com.github.tomakehurst.wiremock.client.WireMock.deleteRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.equalTo
+import com.github.tomakehurst.wiremock.client.WireMock.equalToJson
+import com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath
+import com.github.tomakehurst.wiremock.client.WireMock.notContaining
 import com.github.tomakehurst.wiremock.client.WireMock.patch
 import com.github.tomakehurst.wiremock.client.WireMock.patchRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.post
@@ -14,9 +19,11 @@ import com.github.tomakehurst.wiremock.client.WireMock.putRequestedFor
 import com.github.tomakehurst.wiremock.client.WireMock.stubFor
 import com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo
 import com.github.tomakehurst.wiremock.client.WireMock.verify
+import com.pubnub.api.PubNubError
 import com.pubnub.api.PubNubException
 import com.pubnub.api.legacy.BaseTest
 import com.pubnub.api.models.consumer.datasync.entity.PNJsonPatchOperation
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -33,7 +40,7 @@ class RelationshipWriteEndpointsTest : BaseTest() {
     private val itemPath = "/v1/datasync/subkeys/mySubscribeKey/relationships/r1"
     private val relationshipContentType = "application/vnd.pubnub.objects.relationship+json;version=1"
     private val jsonPatchContentType = "application/json-patch+json"
-    private val entityBody = """{"status":200,"data":{"id":"r1"}}"""
+    private val entityBody = """{"data":{"id":"r1"}}"""
 
     @Test
     fun create_posts_to_relationships_with_the_versioned_relationship_content_type() {
@@ -101,39 +108,24 @@ class RelationshipWriteEndpointsTest : BaseTest() {
     }
 
     @Test
-    fun create_whitespace_className_throws_and_never_reaches_the_wire() {
-        // Regression guard: the create className guard is `isBlank()`, not `isEmpty()`, so a whitespace-only
-        // className must throw before any request is built. Pins the isBlank contract that a bare `""` IT
-        // would not catch if the guard were ever downgraded to isEmpty().
+    fun blank_entityIds_on_create_are_sent_to_the_server_as_is() {
+        // No local check: the server rejects a blank entityAId / entityBId with HTTP 400 / DS-0004.
         stubFor(post(urlPathEqualTo(collectionPath)).willReturn(aResponse().withBody(entityBody)))
 
-        assertThrows(PubNubException::class.java) {
+        listOf("", " ").forEach { blank ->
             pubnub.dataSync.createRelationship(
-                entityAId = "a1",
-                entityBId = "b1",
-                className = " ",
-                classVersion = 1,
-            ).sync()
-        }
-
-        verify(0, postRequestedFor(urlPathEqualTo(collectionPath)))
-    }
-
-    @Test
-    fun create_whitespace_entityId_throws_and_never_reaches_the_wire() {
-        // Same isBlank contract for the required entity ids: a whitespace-only entityBId must throw before the wire.
-        stubFor(post(urlPathEqualTo(collectionPath)).willReturn(aResponse().withBody(entityBody)))
-
-        assertThrows(PubNubException::class.java) {
-            pubnub.dataSync.createRelationship(
-                entityAId = "a1",
-                entityBId = " ",
+                entityAId = blank,
+                entityBId = blank,
                 className = "Friendship",
                 classVersion = 1,
             ).sync()
-        }
 
-        verify(0, postRequestedFor(urlPathEqualTo(collectionPath)))
+            verify(
+                postRequestedFor(urlPathEqualTo(collectionPath))
+                    .withRequestBody(matchingJsonPath("$.data.entityAId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.entityBId", equalTo(blank))),
+            )
+        }
     }
 
     @Test
@@ -146,5 +138,120 @@ class RelationshipWriteEndpointsTest : BaseTest() {
             deleteRequestedFor(urlPathEqualTo(itemPath))
                 .withHeader("If-Match", absent()),
         )
+    }
+
+    // --- set* is an upsert (PUT create-or-replace).
+
+    @Test
+    fun set_returns_http_201_status_when_created() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withStatus(201).withBody("""{"data":{"id":"r1"}}""")))
+
+        val result = pubnub.dataSync.setRelationship(
+            relationshipId = "r1",
+            classVersion = 1,
+            entityAId = "a-side",
+            entityBId = "b-side",
+            className = "rel-cls",
+        ).sync()
+
+        assertEquals(201, result.status)
+    }
+
+    @Test
+    fun set_returns_http_200_status_when_replaced() {
+        // A body `status` must not win over the HTTP status code.
+        stubFor(
+            put(urlPathEqualTo(itemPath))
+                .willReturn(aResponse().withStatus(200).withBody("""{"status":999,"data":{"id":"r1"}}""")),
+        )
+
+        val result = pubnub.dataSync.setRelationship(relationshipId = "r1", classVersion = 1).sync()
+
+        assertEquals(200, result.status)
+    }
+
+    @Test
+    fun set_sends_creation_identity_in_body() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"r1"}}""")))
+
+        pubnub.dataSync.setRelationship(
+            relationshipId = "r1",
+            classVersion = 1,
+            entityAId = "a-side",
+            entityBId = "b-side",
+            className = "rel-cls",
+        ).sync()
+
+        verify(
+            putRequestedFor(urlPathEqualTo(itemPath))
+                .withRequestBody(matchingJsonPath("$.data.relationshipClass", equalTo("rel-cls")))
+                .withRequestBody(matchingJsonPath("$.data.entityAId", equalTo("a-side")))
+                .withRequestBody(matchingJsonPath("$.data.entityBId", equalTo("b-side")))
+                // The relationship class must not leak onto the entity wire key.
+                .withRequestBody(notContaining("\"entityClass\"")),
+        )
+    }
+
+    @Test
+    fun set_without_creation_identity_sends_no_identity_keys() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"r1"}}""")))
+
+        pubnub.dataSync.setRelationship(relationshipId = "r1", classVersion = 1).sync()
+
+        verify(
+            putRequestedFor(urlPathEqualTo(itemPath))
+                .withRequestBody(equalToJson("""{"data":{"relationshipClassVersion":1}}""")),
+        )
+    }
+
+    @Test
+    fun set_with_wildcard_if_match_sends_if_match_star() {
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"r1"}}""")))
+
+        pubnub.dataSync.setRelationship(relationshipId = "r1", classVersion = 1, ifMatch = "*").sync()
+
+        verify(putRequestedFor(urlPathEqualTo(itemPath)).withHeader("If-Match", equalTo("*")))
+    }
+
+    @Test
+    fun blank_relationshipId_on_set_throws_and_never_reaches_the_wire() {
+        // Kept local: the id is part of the URL path, so a blank value would change the route.
+        listOf("", " ").forEach { blank ->
+            assertRejected(PubNubError.ENTITY_ID_MISSING) {
+                pubnub.dataSync.setRelationship(relationshipId = blank, classVersion = 1).sync()
+            }
+        }
+    }
+
+    @Test
+    fun blank_identity_on_set_is_sent_to_the_server_as_is() {
+        // No local check: the server rejects a blank entityAId / entityBId / class with HTTP 400 / DS-0004.
+        stubFor(put(urlPathEqualTo(itemPath)).willReturn(aResponse().withBody("""{"data":{"id":"r1"}}""")))
+
+        listOf("", " ").forEach { blank ->
+            pubnub.dataSync.setRelationship(
+                relationshipId = "r1",
+                classVersion = 1,
+                entityAId = blank,
+                entityBId = blank,
+                className = blank,
+            ).sync()
+
+            verify(
+                putRequestedFor(urlPathEqualTo(itemPath))
+                    .withRequestBody(matchingJsonPath("$.data.entityAId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.entityBId", equalTo(blank)))
+                    .withRequestBody(matchingJsonPath("$.data.relationshipClass", equalTo(blank))),
+            )
+        }
+    }
+
+    private fun assertRejected(
+        expected: PubNubError,
+        call: () -> Unit,
+    ) {
+        val e = assertThrows(PubNubException::class.java) { call() }
+        assertEquals(expected, e.pubnubError)
+        verify(0, anyRequestedFor(anyUrl()))
     }
 }
