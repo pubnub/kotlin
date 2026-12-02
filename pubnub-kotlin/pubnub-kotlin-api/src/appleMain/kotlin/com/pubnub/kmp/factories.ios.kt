@@ -70,9 +70,6 @@ actual fun createEventListener(
     onDataSync: (PubNub, PNDataSyncEventResult) -> Unit,
     onFile: (PubNub, PNFileEventResult) -> Unit
 ): EventListener {
-    // onDataSync is accepted for signature parity with the expect. The Apple target defers DataSync (e=5)
-    // realtime delivery: the underlying Swift SDK folds to six leaves and cannot losslessly produce
-    // Kotlin's ten, so it is not wired into KMPEventListener here.
     return EventListenerImpl(
         underlying = KMPEventListener(
             onMessage = { onMessage(pubnub, createMessageResult(it)) },
@@ -81,7 +78,7 @@ actual fun createEventListener(
             onMessageAction = { onMessageAction(pubnub, createMessageActionResult(it)) },
             onAppContext = { value -> createObjectEvent(value)?.let { res -> onObjects(pubnub, res) } },
             onFile = { onFile(pubnub, createFileEventResult(it)) },
-            onDataSync = null // todo map KMPDataSyncEvent once Apple DataSync delivery is supported
+            onDataSync = null
         ),
         onMessage = onMessage,
         onPresence = onPresence,
@@ -89,7 +86,6 @@ actual fun createEventListener(
         onMessageAction = onMessageAction,
         onObjects = onObjects,
         onFile = onFile
-        // todo add dataSync once available
     )
 }
 

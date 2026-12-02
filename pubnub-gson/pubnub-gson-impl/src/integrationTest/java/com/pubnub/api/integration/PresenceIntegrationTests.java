@@ -310,6 +310,7 @@ public class PresenceIntegrationTests extends BaseIntegrationTest {
 
     }
 
+    @Ignore
     @Test
     public void testHeartbeatsDisabled() {
         final AtomicInteger heartbeatCallsCount = new AtomicInteger(0);

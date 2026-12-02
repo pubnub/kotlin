@@ -24,8 +24,8 @@ public interface CreateUser extends Endpoint<PNDataSyncCreateUserResult> {
 
     /**
      * Optional level at which the entity class is defined. Disambiguates a class defined at more than
-     * one level. Create-only — not accepted by {@code setUser}. The built-in {@code User} class is
-     * defined at the {@code GLOBAL} level.
+     * one level. Also accepted by {@code setUser} when it creates; on replace it must match the stored level.
+     * The built-in {@code User} class is defined at the {@code GLOBAL} level.
      */
     CreateUser classLevel(@Nullable PNDataSyncClassLevel classLevel);
 

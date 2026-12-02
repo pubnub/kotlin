@@ -66,7 +66,7 @@ class UpdateUserEndpoint internal constructor(
     override fun createResponse(input: Response<EntityEnvelope<PNDataSyncUser>>): PNDataSyncUpdateUserResult {
         return input.body()!!.let {
             PNDataSyncUpdateUserResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

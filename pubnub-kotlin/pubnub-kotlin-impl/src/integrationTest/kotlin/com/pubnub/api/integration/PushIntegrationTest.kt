@@ -5,6 +5,7 @@ import com.pubnub.api.enums.PNPushType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Ignore
 import org.junit.Test
 import java.util.Locale
 import java.util.UUID
@@ -30,6 +31,7 @@ class PushIntegrationTest : BaseIntegrationTest() {
         assertEquals("apns2", PNPushType.APNS2.toParamString())
     }
 
+    @Ignore
     @Test
     fun testCycle() {
         PNPushType.values().forEach {

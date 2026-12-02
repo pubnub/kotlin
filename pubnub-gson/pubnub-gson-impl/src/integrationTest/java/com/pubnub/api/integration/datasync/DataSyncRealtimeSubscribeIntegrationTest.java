@@ -504,6 +504,8 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             assertEnvelope(createLeaf.get(), createChannel.get(), "membership", "Membership", "Global", channelId);
             assertEquals(membershipId, deleteLeaf.get().getId());
             assertNotNull("delete leaf must carry deletedAt", deleteLeaf.get().getDeletedAt());
+            assertEquals(channelId, deleteLeaf.get().getChannelId());
+            assertEquals(userId, deleteLeaf.get().getUserId());
         } finally {
             destroyClient(client);
             quietRemoveChannel(channelId);
@@ -556,6 +558,8 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             assertEquals(userId, createLeaf.get().getData().getUserId());
             assertEquals(membershipId, deleteLeaf.get().getId());
             assertNotNull("delete leaf must carry deletedAt", deleteLeaf.get().getDeletedAt());
+            assertEquals(channelId, deleteLeaf.get().getChannelId());
+            assertEquals(userId, deleteLeaf.get().getUserId());
         } finally {
             quietRemoveChannel(channelId);
             quietRemoveUser(userId);
@@ -617,6 +621,8 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             assertEnvelope(createLeaf.get(), createChannel.get(), "relationship", "TestFriendship", "SubKey", entityAId);
             assertEquals(relationshipId, deleteLeaf.get().getId());
             assertNotNull("delete leaf must carry deletedAt", deleteLeaf.get().getDeletedAt());
+            assertEquals(entityAId, deleteLeaf.get().getEntityAId());
+            assertEquals(entityBId, deleteLeaf.get().getEntityBId());
         } finally {
             destroyClient(client);
             quietRemoveEntity(entityAId);
@@ -669,9 +675,96 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             assertEquals(entityBId, createLeaf.get().getData().getEntityBId());
             assertEquals(relationshipId, deleteLeaf.get().getId());
             assertNotNull("delete leaf must carry deletedAt", deleteLeaf.get().getDeletedAt());
+            assertEquals(entityAId, deleteLeaf.get().getEntityAId());
+            assertEquals(entityBId, deleteLeaf.get().getEntityBId());
         } finally {
             quietRemoveEntity(entityAId);
             quietRemoveEntity(entityBId);
+        }
+    }
+
+    @Test
+    public void membershipDeleteIdentifiesWhichUserLeft() throws PubNubException, InterruptedException {
+        final String run = RandomStringUtils.random(8, "abcdefgh");
+        final String channelId = "channel-left-" + run;
+        final String user1 = "user-left1-" + run;
+        final String user2 = "user-left2-" + run;
+        final String membership1 = "membership-left1-" + run;
+        final String membership2 = "membership-left2-" + run;
+        final CountDownLatch sawDelete = new CountDownLatch(1);
+        final AtomicReference<PNDeleteDataSyncMembershipEventMessage> deleteLeaf = new AtomicReference<>();
+
+        server.dataSync().createChannel(CLASS_VERSION).channelId(channelId).payload(payload("name", "Chan-" + run)).sync();
+        server.dataSync().createUser(CLASS_VERSION).userId(user1).payload(payload("name", "User1-" + run)).sync();
+        server.dataSync().createUser(CLASS_VERSION).userId(user2).payload(payload("name", "User2-" + run)).sync();
+        try {
+            server.dataSync().createMembership(channelId, user1, CLASS_VERSION).membershipId(membership1).sync();
+            server.dataSync().createMembership(channelId, user2, CLASS_VERSION).membershipId(membership2).sync();
+
+            final Subscription subscription = server.dataSyncChannel(channelId).subscription();
+            subscription.setOnDataSync(result -> {
+                // Match on id, not arrival order.
+                if (result.getExtractedMessage() instanceof PNDeleteDataSyncMembershipEventMessage) {
+                    final PNDeleteDataSyncMembershipEventMessage deleted = (PNDeleteDataSyncMembershipEventMessage) result.getExtractedMessage();
+                    if (membership1.equals(deleted.getId())) {
+                        deleteLeaf.set(deleted);
+                        sawDelete.countDown();
+                    }
+                }
+            });
+            subscribeAndAwaitConnect(server, subscription);
+
+            server.dataSync().removeMembership(membership1).sync();
+
+            assertTrue("Expected a delete membership event", sawDelete.await(15, TimeUnit.SECONDS));
+            assertEquals(user1, deleteLeaf.get().getUserId());
+            assertEquals(channelId, deleteLeaf.get().getChannelId());
+        } finally {
+            server.unsubscribeAll();
+            // Channel/user delete soft-cascades the remaining membership.
+            quietRemoveChannel(channelId);
+            quietRemoveUser(user1);
+            quietRemoveUser(user2);
+        }
+    }
+
+    @Test
+    public void cascadeMembershipDeleteOnUserDeleteIdentifiesUser() throws PubNubException, InterruptedException {
+        final String run = RandomStringUtils.random(8, "abcdefgh");
+        final String channelId = "channel-cascade-" + run;
+        final String userId = "user-cascade-" + run;
+        final String membershipId = "membership-cascade-" + run;
+        final CountDownLatch sawDelete = new CountDownLatch(1);
+        final AtomicReference<PNDeleteDataSyncMembershipEventMessage> deleteLeaf = new AtomicReference<>();
+
+        server.dataSync().createChannel(CLASS_VERSION).channelId(channelId).payload(payload("name", "Chan-" + run)).sync();
+        server.dataSync().createUser(CLASS_VERSION).userId(userId).payload(payload("name", "User-" + run)).sync();
+        try {
+            server.dataSync().createMembership(channelId, userId, CLASS_VERSION).membershipId(membershipId).sync();
+
+            final Subscription subscription = server.dataSyncChannel(channelId).subscription();
+            subscription.setOnDataSync(result -> {
+                if (result.getExtractedMessage() instanceof PNDeleteDataSyncMembershipEventMessage) {
+                    final PNDeleteDataSyncMembershipEventMessage deleted = (PNDeleteDataSyncMembershipEventMessage) result.getExtractedMessage();
+                    if (membershipId.equals(deleted.getId())) {
+                        deleteLeaf.set(deleted);
+                        sawDelete.countDown();
+                    }
+                }
+            });
+            subscribeAndAwaitConnect(server, subscription);
+
+            // Deleting the user soft-cascades its membership; the cascade delete carries the endpoint ids too.
+            server.dataSync().removeUser(userId).sync();
+
+            assertTrue("Expected a cascade membership delete event", sawDelete.await(15, TimeUnit.SECONDS));
+            assertEquals(userId, deleteLeaf.get().getUserId());
+            assertEquals(channelId, deleteLeaf.get().getChannelId());
+        } finally {
+            server.unsubscribeAll();
+            // The membership is already cascade-deleted with the user; don't remove it again.
+            quietRemoveChannel(channelId);
+            quietRemoveUser(userId);
         }
     }
 

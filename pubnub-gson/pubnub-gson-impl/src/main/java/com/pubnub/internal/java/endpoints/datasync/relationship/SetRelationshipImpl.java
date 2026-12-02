@@ -35,6 +35,18 @@ public class SetRelationshipImpl
     @Nullable
     private String ifMatch;
 
+    @Setter
+    @Nullable
+    private String entityAId;
+
+    @Setter
+    @Nullable
+    private String entityBId;
+
+    @Setter
+    @Nullable
+    private String className;
+
     public SetRelationshipImpl(String relationshipId, int classVersion, final PubNub pubnubInstance) {
         super(pubnubInstance);
         this.relationshipId = relationshipId;
@@ -61,7 +73,10 @@ public class SetRelationshipImpl
                 classVersion,
                 status,
                 payload,
-                ifMatch
+                ifMatch,
+                entityAId,
+                entityBId,
+                className
         );
     }
 }

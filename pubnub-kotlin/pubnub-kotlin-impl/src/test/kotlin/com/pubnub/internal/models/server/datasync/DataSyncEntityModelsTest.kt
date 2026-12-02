@@ -76,6 +76,25 @@ internal class DataSyncEntityModelsTest {
     }
 
     @Test
+    fun setEntityRequest_emits_creation_identity_when_set() {
+        // Shared by setEntity / setUser / setChannel: the upsert creation identity uses the create wire keys.
+        val json = mapper.toJson(
+            SetEntityRequest(
+                SetEntityRequestData(
+                    entityClassVersion = 2,
+                    entityClass = "cls-x",
+                    entityClassLevel = "SubKey",
+                ),
+            ),
+        )
+
+        assertEquals(
+            """{"data":{"entityClassVersion":2,"entityClass":"cls-x","entityClassLevel":"SubKey"}}""",
+            json,
+        )
+    }
+
+    @Test
     fun createEntityRequest_drops_null_optionals() {
         val json = mapper.toJson(
             CreateEntityRequest(CreateEntityRequestData(entityClass = "TestUser", entityClassVersion = 1)),

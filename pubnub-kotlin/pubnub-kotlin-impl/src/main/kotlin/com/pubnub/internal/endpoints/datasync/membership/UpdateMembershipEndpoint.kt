@@ -68,7 +68,7 @@ class UpdateMembershipEndpoint internal constructor(
     ): PNDataSyncUpdateMembershipResult {
         return input.body()!!.let {
             PNDataSyncUpdateMembershipResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

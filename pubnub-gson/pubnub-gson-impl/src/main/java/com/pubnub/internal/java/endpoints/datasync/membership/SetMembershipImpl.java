@@ -35,6 +35,14 @@ public class SetMembershipImpl
     @Nullable
     private String ifMatch;
 
+    @Setter
+    @Nullable
+    private String channelId;
+
+    @Setter
+    @Nullable
+    private String userId;
+
     public SetMembershipImpl(String membershipId, int classVersion, final PubNub pubnubInstance) {
         super(pubnubInstance);
         this.membershipId = membershipId;
@@ -61,7 +69,9 @@ public class SetMembershipImpl
                 classVersion,
                 status,
                 payload,
-                ifMatch
+                ifMatch,
+                channelId,
+                userId
         );
     }
 }

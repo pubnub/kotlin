@@ -18,7 +18,7 @@ public interface CreateEntity extends Endpoint<PNDataSyncCreateEntityResult> {
 
     /**
      * Optional level at which the entity class is defined. Disambiguates a class defined at more than
-     * one level. Create-only — not accepted by {@code setEntity}.
+     * one level. Also accepted by {@code setEntity} when it creates; on replace it must match the stored level.
      */
     CreateEntity classLevel(@Nullable PNDataSyncClassLevel classLevel);
 

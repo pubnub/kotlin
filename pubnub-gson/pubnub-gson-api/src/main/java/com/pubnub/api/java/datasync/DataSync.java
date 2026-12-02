@@ -48,7 +48,8 @@ public interface DataSync {
     /**
      * Create a DataSync entity. Optional fields are set via the returned builder.
      *
-     * <p>The optional {@code classLevel} builder setter is create-only.
+     * <p>The optional {@code classLevel} builder setter is also accepted by {@link #setEntity(String, int)} when it
+     * creates; on replace it must match the stored level.
      *
      * @param className    Entity class identifier.
      * @param classVersion Version of the entity class.
@@ -96,13 +97,35 @@ public interface DataSync {
     UpdateEntity updateEntity(String entityId, List<PNJsonPatchOperation> operations);
 
     /**
-     * Replaces an entity in full. Optional fields are set via the returned builder.
+     * Creates the entity at {@code entityId} if it does not exist, otherwise replaces it in full. Optional fields
+     * are set via the returned builder.
      * <p>
      * Every mutable field is overwritten. Omitting {@code status} or {@code payload} clears the stored value rather
      * than preserving it, so a read-modify-write must send back every field it wants to keep. Use
      * {@link #updateEntity(String, List)} to change part of an entity.
+     * <p>
+     * <b>Creating.</b> The {@code className} builder setter is required to create (otherwise HTTP 400). On create,
+     * fields outside the projection are rejected.
+     * <p>
+     * <b>Replacing.</b> {@code className} and {@code classLevel} are immutable assertions: if not set nothing is
+     * checked, and a mismatch with the stored entity gives HTTP 400. On replace, stored fields outside the
+     * projection are kept.
+     * <p>
+     * <b>Access (PAM).</b> With a non-blank {@code ifMatch} the token needs {@code update}. With a null or blank
+     * {@code ifMatch}, creating needs {@code create} and replacing needs {@code update}; if you do not know whether
+     * the entity exists, grant both {@code create} and {@code update}. An {@code update}-only token on an absent id
+     * gets HTTP 403 (it used to get 404); pass {@code ifMatch("*")} to get 412 instead. If you first read the record
+     * to get its eTag, that read needs {@code get}.
+     * <p>
+     * <b>Concurrency.</b> Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use {@link #createEntity(String, int)} with an explicit id (HTTP 409 on conflict). For
+     * lost-update protection pass the read {@code eTag} as {@code ifMatch}.
+     * <p>
+     * <b>Realtime.</b> A create is delivered as a Set event with {@code CREATE}, a replace as {@code UPDATE}.
+     * <p>
+     * The result's {@code status} is the HTTP status code: 201 when created, 200 when replaced.
      *
-     * @param entityId     Identifier of the entity to replace.
+     * @param entityId     Identifier of the entity to create or replace.
      * @param classVersion Version of the class the payload conforms to.
      */
     SetEntity setEntity(String entityId, int classVersion);
@@ -119,8 +142,9 @@ public interface DataSync {
     /**
      * Create a DataSync user. Optional fields are set via the returned builder.
      *
-     * <p>The optional {@code classLevel} builder setter is create-only. The built-in {@code User} class is
-     * defined at the {@code GLOBAL} class level.
+     * <p>The optional {@code classLevel} builder setter is also accepted by {@link #setUser(String, int)} when it
+     * creates; on replace it must match the stored level. The built-in {@code User} class is defined at the
+     * {@code GLOBAL} class level.
      *
      * @param classVersion Version of the entity class.
      */
@@ -168,13 +192,38 @@ public interface DataSync {
     UpdateUser updateUser(String userId, List<PNJsonPatchOperation> operations);
 
     /**
-     * Replaces a user in full. Optional fields are set via the returned builder.
+     * Creates the user at {@code userId} if it does not exist, otherwise replaces it in full. Optional fields are
+     * set via the returned builder.
      * <p>
      * Every mutable field is overwritten. Omitting {@code status} or {@code payload} clears the stored value rather
      * than preserving it, so a read-modify-write must send back every field it wants to keep. Use
      * {@link #updateUser(String, List)} to change part of a user.
+     * <p>
+     * <b>Creating.</b> With {@code className} not set the built-in {@code User} class is used; it is defined at the
+     * {@code GLOBAL} level, so the only accepted {@code classLevel} is {@code GLOBAL} (or leave it unset), otherwise
+     * HTTP 400. With a {@code User} subclass {@code className}, {@code classLevel} must equal that subclass's level.
+     * On create, fields outside the projection are rejected.
+     * <p>
+     * <b>Replacing.</b> {@code className} and {@code classLevel} are immutable assertions: if not set nothing is
+     * checked, and a mismatch with the stored user gives HTTP 400. For a {@code User} subclass, pass the concrete
+     * stored class. On replace, stored fields outside the projection are kept. An id that holds a different resource
+     * type (not a User) gives HTTP 404.
+     * <p>
+     * <b>Access (PAM).</b> With a non-blank {@code ifMatch} the token needs {@code update}. With a null or blank
+     * {@code ifMatch}, creating needs {@code create} and replacing needs {@code update}; if you do not know whether
+     * the user exists, grant both {@code create} and {@code update}. An {@code update}-only token on an absent id
+     * gets HTTP 403 (it used to get 404); pass {@code ifMatch("*")} to get 412 instead. If you first read the record
+     * to get its eTag, that read needs {@code get}.
+     * <p>
+     * <b>Concurrency.</b> Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use {@link #createUser(int)} with an explicit id (HTTP 409 on conflict). For
+     * lost-update protection pass the read {@code eTag} as {@code ifMatch}.
+     * <p>
+     * <b>Realtime.</b> A create is delivered as a Set event with {@code CREATE}, a replace as {@code UPDATE}.
+     * <p>
+     * The result's {@code status} is the HTTP status code: 201 when created, 200 when replaced.
      *
-     * @param userId       Identifier of the user to replace.
+     * @param userId       Identifier of the user to create or replace.
      * @param classVersion Version of the class the payload conforms to.
      */
     SetUser setUser(String userId, int classVersion);
@@ -191,8 +240,9 @@ public interface DataSync {
     /**
      * Create a DataSync channel. Optional fields are set via the returned builder.
      *
-     * <p>The optional {@code classLevel} builder setter is create-only. The built-in {@code Channel} class is
-     * defined at the {@code GLOBAL} class level.
+     * <p>The optional {@code classLevel} builder setter is also accepted by {@link #setChannel(String, int)} when
+     * it creates; on replace it must match the stored level. The built-in {@code Channel} class is defined at the
+     * {@code GLOBAL} class level.
      *
      * @param classVersion Version of the entity class.
      */
@@ -240,13 +290,38 @@ public interface DataSync {
     UpdateChannel updateChannel(String channelId, List<PNJsonPatchOperation> operations);
 
     /**
-     * Replaces a channel in full. Optional fields are set via the returned builder.
+     * Creates the channel at {@code channelId} if it does not exist, otherwise replaces it in full. Optional fields
+     * are set via the returned builder.
      * <p>
      * Every mutable field is overwritten. Omitting {@code status} or {@code payload} clears the stored value rather
      * than preserving it, so a read-modify-write must send back every field it wants to keep. Use
      * {@link #updateChannel(String, List)} to change part of a channel.
+     * <p>
+     * <b>Creating.</b> With {@code className} not set the built-in {@code Channel} class is used; it is defined at
+     * the {@code GLOBAL} level, so the only accepted {@code classLevel} is {@code GLOBAL} (or leave it unset),
+     * otherwise HTTP 400. With a {@code Channel} subclass {@code className}, {@code classLevel} must equal that
+     * subclass's level. On create, fields outside the projection are rejected.
+     * <p>
+     * <b>Replacing.</b> {@code className} and {@code classLevel} are immutable assertions: if not set nothing is
+     * checked, and a mismatch with the stored channel gives HTTP 400. For a {@code Channel} subclass, pass the
+     * concrete stored class. On replace, stored fields outside the projection are kept. An id that holds a different
+     * resource type (not a Channel) gives HTTP 404.
+     * <p>
+     * <b>Access (PAM).</b> With a non-blank {@code ifMatch} the token needs {@code update}. With a null or blank
+     * {@code ifMatch}, creating needs {@code create} and replacing needs {@code update}; if you do not know whether
+     * the channel exists, grant both {@code create} and {@code update}. An {@code update}-only token on an absent id
+     * gets HTTP 403 (it used to get 404); pass {@code ifMatch("*")} to get 412 instead. If you first read the record
+     * to get its eTag, that read needs {@code get}.
+     * <p>
+     * <b>Concurrency.</b> Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use {@link #createChannel(int)} with an explicit id (HTTP 409 on conflict). For
+     * lost-update protection pass the read {@code eTag} as {@code ifMatch}.
+     * <p>
+     * <b>Realtime.</b> A create is delivered as a Set event with {@code CREATE}, a replace as {@code UPDATE}.
+     * <p>
+     * The result's {@code status} is the HTTP status code: 201 when created, 200 when replaced.
      *
-     * @param channelId    Identifier of the channel to replace.
+     * @param channelId    Identifier of the channel to create or replace.
      * @param classVersion Version of the class the payload conforms to.
      */
     SetChannel setChannel(String channelId, int classVersion);
@@ -318,14 +393,37 @@ public interface DataSync {
     UpdateMembership updateMembership(String membershipId, List<PNJsonPatchOperation> operations);
 
     /**
-     * Replaces a membership in full. Optional fields are set via the returned builder.
+     * Creates the membership at {@code membershipId} if it does not exist, otherwise replaces it in full. Optional
+     * fields are set via the returned builder.
      * <p>
      * Every mutable field is overwritten. Omitting {@code status} or {@code payload} clears the stored value rather
      * than preserving it, so a read-modify-write must send back every field it wants to keep. This cannot re-point
      * or reclassify a membership — the linked channel/user and the relationship class are immutable. Use
      * {@link #updateMembership(String, List)} to change part of a membership.
+     * <p>
+     * <b>Creating.</b> The {@code channelId} and {@code userId} builder setters are required to create (otherwise
+     * HTTP 400). A missing channel or user gives HTTP 404. If the same channel-user pair is already stored under
+     * another id the call fails with HTTP 409. On create, fields outside the projection are rejected.
+     * <p>
+     * <b>Replacing.</b> {@code channelId} and {@code userId} are immutable assertions: if not set nothing is
+     * checked, and a mismatch with the stored membership gives HTTP 400. On replace, stored fields outside the
+     * projection are kept. An id that holds a different resource type (not a Membership) gives HTTP 404.
+     * <p>
+     * <b>Access (PAM).</b> With a non-blank {@code ifMatch} the token needs {@code update}. With a null or blank
+     * {@code ifMatch}, creating needs {@code create} and replacing needs {@code update}; if you do not know whether
+     * the membership exists, grant both {@code create} and {@code update}. An {@code update}-only token on an absent
+     * id gets HTTP 403 (it used to get 404); pass {@code ifMatch("*")} to get 412 instead. If you first read the
+     * record to get its eTag, that read needs {@code get}.
+     * <p>
+     * <b>Concurrency.</b> Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use {@code createMembership} with an explicit id (HTTP 409 on conflict). For
+     * lost-update protection pass the read {@code eTag} as {@code ifMatch}.
+     * <p>
+     * <b>Realtime.</b> A create is delivered as a Set event with {@code CREATE}, a replace as {@code UPDATE}.
+     * <p>
+     * The result's {@code status} is the HTTP status code: 201 when created, 200 when replaced.
      *
-     * @param membershipId Identifier of the membership to replace.
+     * @param membershipId Identifier of the membership to create or replace.
      * @param classVersion Version of the {@code Membership} class the payload conforms to. Currently only
      *                     version {@code 1} exists — pass {@code 1}. New versions may be introduced in the
      *                     future; when one is, opt in by passing its number.
@@ -400,14 +498,39 @@ public interface DataSync {
     UpdateRelationship updateRelationship(String relationshipId, List<PNJsonPatchOperation> operations);
 
     /**
-     * Replaces a relationship in full. Optional fields are set via the returned builder.
+     * Creates the relationship at {@code relationshipId} if it does not exist, otherwise replaces it in full.
+     * Optional fields are set via the returned builder.
      * <p>
      * Every mutable field is overwritten. Omitting {@code status} or {@code payload} clears the stored value rather
      * than preserving it, so a read-modify-write must send back every field it wants to keep. This cannot re-point
      * or reclassify a relationship — the linked entities and the relationship class are immutable. Use
      * {@link #updateRelationship(String, List)} to change part of a relationship.
+     * <p>
+     * <b>Creating.</b> The {@code entityAId}, {@code entityBId} and {@code className} builder setters are required
+     * to create (otherwise HTTP 400). A missing entity or class version gives HTTP 404. If the same pair is already
+     * stored under another id the call fails with HTTP 409. On create, fields outside the projection are rejected.
+     * <p>
+     * <b>Replacing.</b> {@code entityAId}, {@code entityBId} and {@code className} are immutable assertions: if not
+     * set nothing is checked, and a mismatch with the stored relationship gives HTTP 400. {@code entityAId} /
+     * {@code entityBId} are compared per side on replace; pass them in the order the relationship was created, or
+     * leave them unset. Swapped sides give HTTP 400 even for the same pair. On replace, stored fields outside the
+     * projection are kept.
+     * <p>
+     * <b>Access (PAM).</b> With a non-blank {@code ifMatch} the token needs {@code update}. With a null or blank
+     * {@code ifMatch}, creating needs {@code create} and replacing needs {@code update}; if you do not know whether
+     * the relationship exists, grant both {@code create} and {@code update}. An {@code update}-only token on an
+     * absent id gets HTTP 403 (it used to get 404); pass {@code ifMatch("*")} to get 412 instead. If you first read
+     * the record to get its eTag, that read needs {@code get}.
+     * <p>
+     * <b>Concurrency.</b> Concurrent calls on the same absent id do not fail: one creates, the other replaces it.
+     * For first-writer-wins use {@code createRelationship} with an explicit id (HTTP 409 on conflict). For
+     * lost-update protection pass the read {@code eTag} as {@code ifMatch}.
+     * <p>
+     * <b>Realtime.</b> A create is delivered as a Set event with {@code CREATE}, a replace as {@code UPDATE}.
+     * <p>
+     * The result's {@code status} is the HTTP status code: 201 when created, 200 when replaced.
      *
-     * @param relationshipId Identifier of the relationship to replace.
+     * @param relationshipId Identifier of the relationship to create or replace.
      * @param classVersion   Version of the relationship class the payload conforms to. Relationship classes are
      *                       versioned (an integer {@code >= 1}); pass the version of the class you are targeting.
      */

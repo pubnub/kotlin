@@ -402,6 +402,128 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    // --- setEntity is an upsert (PUT create-or-replace).
+
+    @Test
+    public void setCreatesAnAbsentEntityWith201ThenReplacesWith200() throws PubNubException {
+        try {
+            // first set on a fresh id -> creates the entity; className is required to create
+            final PNDataSyncSetEntityResult created = server.dataSync().setEntity(entityId, entityClassVersion)
+                    .className(entityClass)
+                    .status("active")
+                    .payload(usernamePayload("Alice"))
+                    .sync();
+            assertEquals(201, created.getStatus());
+
+            final PNDataSyncGetEntityResult afterCreate = server.dataSync().getEntity(entityId).sync();
+            assertEquals(entityClass, afterCreate.getData().getClassName());
+            assertEquals("Alice", afterCreate.getData().getPayload().get("username"));
+
+            // second set on the now-existing id -> replaces it in full
+            final PNDataSyncSetEntityResult replaced = server.dataSync().setEntity(entityId, entityClassVersion)
+                    .className(entityClass)
+                    .payload(usernamePayload("Bob"))
+                    .sync();
+            assertEquals(200, replaced.getStatus());
+
+            final PNDataSyncGetEntityResult afterReplace = server.dataSync().getEntity(entityId).sync();
+            assertEquals(entityClass, afterReplace.getData().getClassName());
+            assertEquals("Bob", afterReplace.getData().getPayload().get("username"));
+        } finally {
+            bestEffortRemoveEntity(entityId);
+        }
+    }
+
+    @Test
+    public void setWithWildcardIfMatchOnAbsentEntityThrows412AndCreatesNothing() throws PubNubException {
+        try {
+            server.dataSync().setEntity(entityId, entityClassVersion)
+                    .className(entityClass)
+                    .payload(usernamePayload("Alice"))
+                    .ifMatch("*")
+                    .sync();
+            fail("Expected a 412 when setting an absent entity with ifMatch(\"*\")");
+        } catch (PubNubException e) {
+            assertEquals(412, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_PRECONDITION_FAILED, e.getPubnubError());
+        }
+
+        try {
+            server.dataSync().getEntity(entityId).sync();
+            fail("Expected a 404: the update-only set must not have created the entity");
+        } catch (PubNubException e) {
+            assertEquals(404, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_NOT_FOUND, e.getPubnubError());
+        } finally {
+            bestEffortRemoveEntity(entityId);
+        }
+    }
+
+    @Test
+    public void setWithMismatchedIdentityOnExistingEntityThrows400() throws PubNubException {
+        final PNDataSyncCreateEntityResult createResult = server.dataSync()
+                .createEntity(entityClass, entityClassVersion)
+                .entityId(entityId)
+                .payload(usernamePayload("Alice"))
+                .sync();
+        // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and merge
+        // order is unknown; tighten to == 201 once it is merged.
+        assertTrue("create status was " + createResult.getStatus(),
+                createResult.getStatus() == 0 || createResult.getStatus() == 201);
+
+        try {
+            // the stored class is TestUser; asserting another class on replace is a mismatch
+            server.dataSync().setEntity(entityId, entityClassVersion)
+                    .className("TestNode")
+                    .payload(usernamePayload("Bob"))
+                    .sync();
+            fail("Expected a 400 when setting an entity with a mismatched className");
+        } catch (PubNubException e) {
+            assertEquals(400, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_BAD_REQUEST, e.getPubnubError());
+        }
+
+        try {
+            // the rejected set must leave the stored entity unchanged
+            final PNDataSyncGetEntityResult getResult = server.dataSync().getEntity(entityId).sync();
+            assertEquals(entityClass, getResult.getData().getClassName());
+            assertEquals("Alice", getResult.getData().getPayload().get("username"));
+        } finally {
+            bestEffortRemoveEntity(entityId);
+        }
+    }
+
+    @Test
+    public void setWithoutCreationIdentityOnAbsentEntityThrows400() throws PubNubException {
+        try {
+            // no className -> the server cannot create the entity
+            server.dataSync().setEntity(entityId, entityClassVersion)
+                    .payload(usernamePayload("Alice"))
+                    .sync();
+            fail("Expected a 400 when setting an absent entity without className");
+        } catch (PubNubException e) {
+            assertEquals(400, e.getStatusCode());
+            assertEquals(PubNubError.DATASYNC_BAD_REQUEST, e.getPubnubError());
+        } finally {
+            bestEffortRemoveEntity(entityId);
+        }
+    }
+
+    // TestUser.username is non-nullable, so every create/PUT must include it (else DS-0650).
+    private static Map<String, Object> usernamePayload(String username) {
+        final Map<String, Object> payload = new HashMap<>();
+        payload.put("username", username);
+        return payload;
+    }
+
+    private void bestEffortRemoveEntity(String id) {
+        try {
+            server.dataSync().removeEntity(id).sync();
+        } catch (PubNubException ignored) {
+            // already deleted / never created
+        }
+    }
+
     private void createUser(String id, String username, String email, String signupDate) throws PubNubException {
         final Map<String, Object> payload = new HashMap<>();
         payload.put("username", username);

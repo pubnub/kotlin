@@ -300,7 +300,7 @@ enum class PubNubError(private val code: Int, val message: String) {
 
     DATASYNC_PRECONDITION_FAILED(
         code = 192,
-        message = "DataSync ETag mismatch: the resource changed since it was read. " +
+        message = "DataSync precondition failed: the resource changed since it was read, or it does not exist. " +
             "See the exception message for the DS-xxxx code and details.",
     ),
 

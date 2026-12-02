@@ -24,8 +24,8 @@ public interface CreateChannel extends Endpoint<PNDataSyncCreateChannelResult> {
 
     /**
      * Optional level at which the entity class is defined. Disambiguates a class defined at more than
-     * one level. Create-only — not accepted by {@code setChannel}. The built-in {@code Channel} class is
-     * defined at the {@code GLOBAL} level.
+     * one level. Also accepted by {@code setChannel} when it creates; on replace it must match the stored level.
+     * The built-in {@code Channel} class is defined at the {@code GLOBAL} level.
      */
     CreateChannel classLevel(@Nullable PNDataSyncClassLevel classLevel);
 

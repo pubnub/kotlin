@@ -72,6 +72,8 @@ internal class DataSyncImpl : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        className: String?,
+        classLevel: PNDataSyncClassLevel?,
     ): SetEntity = throw NotImplementedError(NOT_IMPLEMENTED)
 
     override fun getUser(userId: String): GetUser = throw NotImplementedError(NOT_IMPLEMENTED)
@@ -111,6 +113,8 @@ internal class DataSyncImpl : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        className: String?,
+        classLevel: PNDataSyncClassLevel?,
     ): SetUser = throw NotImplementedError(NOT_IMPLEMENTED)
 
     override fun getChannel(channelId: String): GetChannel = throw NotImplementedError(NOT_IMPLEMENTED)
@@ -150,6 +154,8 @@ internal class DataSyncImpl : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        className: String?,
+        classLevel: PNDataSyncClassLevel?,
     ): SetChannel = throw NotImplementedError(NOT_IMPLEMENTED)
 
     override fun getMembership(membershipId: String): GetMembership = throw NotImplementedError(NOT_IMPLEMENTED)
@@ -189,6 +195,8 @@ internal class DataSyncImpl : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        channelId: String?,
+        userId: String?,
     ): SetMembership = throw NotImplementedError(NOT_IMPLEMENTED)
 
     override fun getRelationship(relationshipId: String): GetRelationship = throw NotImplementedError(NOT_IMPLEMENTED)
@@ -230,6 +238,9 @@ internal class DataSyncImpl : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        entityAId: String?,
+        entityBId: String?,
+        className: String?,
     ): SetRelationship = throw NotImplementedError(NOT_IMPLEMENTED)
 }
 

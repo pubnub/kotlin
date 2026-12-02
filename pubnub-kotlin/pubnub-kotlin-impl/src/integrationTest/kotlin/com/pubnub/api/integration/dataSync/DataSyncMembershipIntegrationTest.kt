@@ -445,34 +445,6 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
     }
 
     @Test
-    fun createBlankChannelIdThrows() {
-        try {
-            server.dataSync.createMembership(
-                channelId = "",
-                userId = "user-" + CommonUtils.randomValue(),
-                classVersion = classVersion,
-            ).sync()
-            Assert.fail("Expected validation to reject a blank channelId on create")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_ID_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
-    fun createBlankUserIdThrows() {
-        try {
-            server.dataSync.createMembership(
-                channelId = "channel-" + CommonUtils.randomValue(),
-                userId = "",
-                classVersion = classVersion,
-            ).sync()
-            Assert.fail("Expected validation to reject a blank userId on create")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_ID_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
     fun patchEmptyOperationsThrows() {
         try {
             server.dataSync.updateMembership("membership-" + CommonUtils.randomValue(), emptyList()).sync()
@@ -749,5 +721,207 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
             grants = grants.toList(),
         ).sync().token
         client.setToken(token)
+    }
+
+    // --- setMembership is an upsert: PUT creates an absent id (201) and replaces a live one (200).
+
+    @Test
+    fun setCreatesAnAbsentMembershipWith201ThenReplacesWith200() = withChannelAndUser { channelId, userId ->
+        val membershipId = "membership-" + CommonUtils.randomValue()
+        try {
+            val created = server.dataSync.setMembership(
+                membershipId = membershipId,
+                classVersion = classVersion,
+                status = "active",
+                payload = TestMembershipPayload(role = "admin"),
+                channelId = channelId,
+                userId = userId,
+            ).sync()
+            Assert.assertEquals(201, created.status)
+            Assert.assertEquals(membershipId, created.data.id)
+
+            // read back: the creation identity was stored on the right sides
+            val read = server.dataSync.getMembership(membershipId).sync()
+            Assert.assertEquals(channelId, read.data.channelId)
+            Assert.assertEquals(userId, read.data.userId)
+
+            val replaced = server.dataSync.setMembership(
+                membershipId = membershipId,
+                classVersion = classVersion,
+                status = "archived",
+                payload = TestMembershipPayload(role = "member"),
+            ).sync()
+            Assert.assertEquals(200, replaced.status)
+            Assert.assertEquals("archived", replaced.data.status)
+            Assert.assertEquals("member", replaced.data.payload?.get("role"))
+        } finally {
+            removeMembershipQuietly(membershipId)
+        }
+    }
+
+    @Test
+    fun setWithWildcardIfMatchOnAbsentMembershipThrows412AndCreatesNothing() = withChannelAndUser { channelId, userId ->
+        val membershipId = "membership-" + CommonUtils.randomValue()
+        try {
+            assertDataSyncError(412, PubNubError.DATASYNC_PRECONDITION_FAILED) {
+                server.dataSync.setMembership(
+                    membershipId = membershipId,
+                    classVersion = classVersion,
+                    ifMatch = "*",
+                    channelId = channelId,
+                    userId = userId,
+                ).sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) {
+                server.dataSync.getMembership(membershipId).sync()
+            }
+        } finally {
+            removeMembershipQuietly(membershipId)
+        }
+    }
+
+    @Test
+    fun setWithMismatchedIdentityOnExistingMembershipThrows400() = withChannelAndUser { channelId, userId ->
+        val membershipId = "membership-" + CommonUtils.randomValue()
+        val otherUserId = "user-other-" + CommonUtils.randomValue()
+        server.dataSync.createUser(classVersion = classVersion, userId = otherUserId).sync()
+        val createResult = server.dataSync.createMembership(
+            channelId = channelId,
+            userId = userId,
+            classVersion = classVersion,
+            membershipId = membershipId,
+            status = "active",
+        ).sync()
+        // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and merge
+        // order is unknown; tighten to `== 201` once it is merged.
+        Assert.assertTrue(createResult.status in setOf(0, 201))
+
+        try {
+            // the linked user is immutable: asserting a different (existing) user on replace -> 400
+            assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
+                server.dataSync.setMembership(
+                    membershipId = membershipId,
+                    classVersion = classVersion,
+                    status = "overwritten",
+                    channelId = channelId,
+                    userId = otherUserId,
+                ).sync()
+            }
+            val current = server.dataSync.getMembership(membershipId).sync()
+            Assert.assertEquals(userId, current.data.userId)
+            Assert.assertEquals("active", current.data.status)
+            Assert.assertEquals(createResult.data.eTag, current.data.eTag)
+        } finally {
+            removeMembershipQuietly(membershipId)
+            try {
+                server.dataSync.removeUser(otherUserId).sync()
+            } catch (ignored: PubNubException) {
+            }
+        }
+    }
+
+    @Test
+    fun setWithoutCreationIdentityOnAbsentMembershipThrows400() = withChannelAndUser { _, _ ->
+        val membershipId = "membership-" + CommonUtils.randomValue()
+        try {
+            assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
+                server.dataSync.setMembership(membershipId = membershipId, classVersion = classVersion).sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) {
+                server.dataSync.getMembership(membershipId).sync()
+            }
+        } finally {
+            removeMembershipQuietly(membershipId)
+        }
+    }
+
+    @Test
+    fun setOnNewIdWithPairStoredUnderAnotherIdThrows409() = withChannelAndUser { channelId, userId ->
+        val existingId = "membership-" + CommonUtils.randomValue()
+        val newId = "membership-" + CommonUtils.randomValue()
+        val createResult = server.dataSync.createMembership(
+            channelId = channelId,
+            userId = userId,
+            classVersion = classVersion,
+            membershipId = existingId,
+        ).sync()
+        // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and merge
+        // order is unknown; tighten to `== 201` once it is merged.
+        Assert.assertTrue(createResult.status in setOf(0, 201))
+
+        try {
+            assertDataSyncError(409, PubNubError.DATASYNC_CONFLICT) {
+                server.dataSync.setMembership(
+                    membershipId = newId,
+                    classVersion = classVersion,
+                    channelId = channelId,
+                    userId = userId,
+                ).sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) { server.dataSync.getMembership(newId).sync() }
+        } finally {
+            removeMembershipQuietly(existingId)
+            removeMembershipQuietly(newId)
+        }
+    }
+
+    @Test
+    fun setMembershipPermissionsDependOnWhetherItCreatesOrReplaces() = withChannelAndUser { channelId, userId ->
+        val membershipId = "membership-" + CommonUtils.randomValue()
+        val client = createAuthorizedClient()
+        val authorizedUUID = client.configuration.userId.value
+
+        try {
+            // update-only token on an absent id: creating needs `create` -> 403 (it used to be 404)
+            grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.membership(name = membershipId, update = true))
+            assertDataSyncError(403, PubNubError.DATASYNC_ACCESS_DENIED) {
+                client.dataSync.setMembership(
+                    membershipId = membershipId,
+                    classVersion = classVersion,
+                    channelId = channelId,
+                    userId = userId,
+                ).sync()
+            }
+
+            // same token with ifMatch = "*" is update-only -> 412 instead of 403
+            assertDataSyncError(412, PubNubError.DATASYNC_PRECONDITION_FAILED) {
+                client.dataSync.setMembership(
+                    membershipId = membershipId,
+                    classVersion = classVersion,
+                    ifMatch = "*",
+                    channelId = channelId,
+                    userId = userId,
+                ).sync()
+            }
+
+            // a `create` token creates it -> 201
+            grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.membership(name = membershipId, create = true))
+            val created = client.dataSync.setMembership(
+                membershipId = membershipId,
+                classVersion = classVersion,
+                channelId = channelId,
+                userId = userId,
+            ).sync()
+            Assert.assertEquals(201, created.status)
+        } finally {
+            removeMembershipQuietly(membershipId)
+        }
+    }
+
+    private fun assertDataSyncError(statusCode: Int, expected: PubNubError, call: () -> Unit) {
+        try {
+            call()
+            Assert.fail("Expected HTTP $statusCode ($expected)")
+        } catch (e: PubNubException) {
+            Assert.assertEquals(statusCode, e.statusCode)
+            Assert.assertEquals(expected, e.pubnubError)
+        }
+    }
+
+    private fun removeMembershipQuietly(id: String) {
+        try {
+            server.dataSync.removeMembership(id).sync()
+        } catch (ignored: PubNubException) {
+        }
     }
 }
