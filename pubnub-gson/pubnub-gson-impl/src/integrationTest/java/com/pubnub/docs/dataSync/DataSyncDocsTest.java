@@ -114,6 +114,13 @@ class DataSyncDocsTest {
         Wait.eventuallyRun("the sample printed \"" + text + "\"", () -> out.assertPrinted(text));
     }
 
+    private static void assertUpserted(Stdout out, String kind, String id, String eTag) {
+        Wait.eventuallyRun("the sample printed the upserted " + kind + " " + id,
+                () -> assertTrue(out.lines("Upserted " + kind + " " + id + " (status ").stream()
+                        .anyMatch(line -> line.endsWith(", new eTag " + eTag)),
+                        "no 'Upserted " + kind + " " + id + " (status N), new eTag " + eTag + "' line. Printed: " + out.text()));
+    }
+
     private static boolean hasLine(Stdout out, String line) {
         return Arrays.asList(out.text().split("\\R")).contains(line);
     }
@@ -350,7 +357,7 @@ class DataSyncDocsTest {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced user " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted user " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });
@@ -359,7 +366,7 @@ class DataSyncDocsTest {
 
         com.pubnub.api.java.models.consumer.datasync.user.PNDataSyncSetUserResult set =
                 (com.pubnub.api.java.models.consumer.datasync.user.PNDataSyncSetUserResult) recorder.awaitOk("setUser");
-        assertPrinted(out, "Replaced user user-alice, new eTag " + set.getData().getETag());
+        assertUpserted(out, "user", "user-alice", set.getData().getETag());
         assertNoFailure(out);
         assertNotEquals(before, set.getData().getETag(), "the write produced a new eTag");
         DataSyncKit.awaitReadJava("Alice shows the new name", () -> server.getDataSync().getUser(ALICE).sync().getData(),
@@ -642,7 +649,7 @@ class DataSyncDocsTest {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced channel " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted channel " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });
@@ -651,7 +658,7 @@ class DataSyncDocsTest {
 
         com.pubnub.api.java.models.consumer.datasync.channel.PNDataSyncSetChannelResult set =
                 (com.pubnub.api.java.models.consumer.datasync.channel.PNDataSyncSetChannelResult) recorder.awaitOk("setChannel");
-        assertPrinted(out, "Replaced channel channel-summer-sale, new eTag " + set.getData().getETag());
+        assertUpserted(out, "channel", "channel-summer-sale", set.getData().getETag());
         assertNoFailure(out);
         assertNotEquals(before, set.getData().getETag());
         DataSyncKit.awaitReadJava("the channel shows the new name", () -> server.getDataSync().getChannel(SUMMER).sync().getData(),
@@ -942,7 +949,7 @@ class DataSyncDocsTest {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced membership " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted membership " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });
@@ -951,7 +958,7 @@ class DataSyncDocsTest {
 
         com.pubnub.api.java.models.consumer.datasync.membership.PNDataSyncSetMembershipResult set =
                 (com.pubnub.api.java.models.consumer.datasync.membership.PNDataSyncSetMembershipResult) recorder.awaitOk("setMembership");
-        assertPrinted(out, "Replaced membership membership-alice-summer-sale, new eTag " + set.getData().getETag());
+        assertUpserted(out, "membership", "membership-alice-summer-sale", set.getData().getETag());
         assertNoFailure(out);
         assertNotEquals(before, set.getData().getETag());
         assertEquals(ALICE, set.getData().getUserId());
@@ -1219,7 +1226,7 @@ class DataSyncDocsTest {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced entity " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted entity " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });
@@ -1228,7 +1235,7 @@ class DataSyncDocsTest {
 
         com.pubnub.api.java.models.consumer.datasync.entity.PNDataSyncSetEntityResult set =
                 (com.pubnub.api.java.models.consumer.datasync.entity.PNDataSyncSetEntityResult) recorder.awaitOk("setEntity");
-        assertPrinted(out, "Replaced entity product-sneaker-42, new eTag " + set.getData().getETag());
+        assertUpserted(out, "entity", "product-sneaker-42", set.getData().getETag());
         assertNoFailure(out);
         assertNotEquals(before, set.getData().getETag());
         DataSyncKit.awaitReadJava("the product shows the new price", () -> server.getDataSync().getEntity(SNEAKER).sync().getData(), e -> {
@@ -1487,7 +1494,7 @@ class DataSyncDocsTest {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced relationship " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted relationship " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });
@@ -1496,7 +1503,7 @@ class DataSyncDocsTest {
 
         com.pubnub.api.java.models.consumer.datasync.relationship.PNDataSyncSetRelationshipResult set =
                 (com.pubnub.api.java.models.consumer.datasync.relationship.PNDataSyncSetRelationshipResult) recorder.awaitOk("setRelationship");
-        assertPrinted(out, "Replaced relationship rel-bob-owns-sneaker-42, new eTag " + set.getData().getETag());
+        assertUpserted(out, "relationship", "rel-bob-owns-sneaker-42", set.getData().getETag());
         assertNoFailure(out);
         assertNotEquals(before, set.getData().getETag());
         assertEquals(BOB, set.getData().getEntityAId());
@@ -1727,13 +1734,13 @@ class DataSyncDocsTest {
                     System.out.println("Channel " + deleted.getId() + " deleted at " + deleted.getDeletedAt());
                 } else if (message instanceof PNDeleteDataSyncMembershipEventMessage) {
                     PNDeleteDataSyncMembershipEventMessage deleted = (PNDeleteDataSyncMembershipEventMessage) message;
-                    System.out.println("Membership " + deleted.getId() + " deleted at " + deleted.getDeletedAt());
+                    System.out.println("Membership " + deleted.getId() + " (user " + deleted.getUserId() + " in channel " + deleted.getChannelId() + ") deleted at " + deleted.getDeletedAt());
                 } else if (message instanceof PNDeleteDataSyncEntityEventMessage) {
                     PNDeleteDataSyncEntityEventMessage deleted = (PNDeleteDataSyncEntityEventMessage) message;
                     System.out.println("Entity " + deleted.getId() + " deleted at " + deleted.getDeletedAt());
                 } else if (message instanceof PNDeleteDataSyncRelationshipEventMessage) {
                     PNDeleteDataSyncRelationshipEventMessage deleted = (PNDeleteDataSyncRelationshipEventMessage) message;
-                    System.out.println("Relationship " + deleted.getId() + " deleted at " + deleted.getDeletedAt());
+                    System.out.println("Relationship " + deleted.getId() + " (" + deleted.getEntityAId() + " <-> " + deleted.getEntityBId() + ") deleted at " + deleted.getDeletedAt());
                 } else {
                     System.out.println("Unknown DataSync event of type " + message.getType());
                 }
