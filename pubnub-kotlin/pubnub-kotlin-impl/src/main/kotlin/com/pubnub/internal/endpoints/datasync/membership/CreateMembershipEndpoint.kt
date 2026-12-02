@@ -1,7 +1,5 @@
 package com.pubnub.internal.endpoints.datasync.membership
 
-import com.pubnub.api.PubNubError
-import com.pubnub.api.PubNubException
 import com.pubnub.api.endpoints.datasync.membership.CreateMembership
 import com.pubnub.api.enums.PNOperationType
 import com.pubnub.api.logging.LogMessage
@@ -32,15 +30,6 @@ class CreateMembershipEndpoint internal constructor(
     private val payload: Any?,
 ) : EndpointCore<EntityEnvelope<PNDataSyncMembership>, PNDataSyncCreateMembershipResult>(pubnub), CreateMembership {
     private val log: PNLogger = LoggerManager.instance.getLogger(pubnub.logConfig, this::class.java)
-
-    override fun validateParams() {
-        super.validateParams()
-        // channelId / userId are required on create (unlike the optional membershipId, which the server
-        // generates when omitted).
-        if (channelId.isBlank() || userId.isBlank()) {
-            throw PubNubException(PubNubError.ENTITY_ID_MISSING)
-        }
-    }
 
     override fun doWork(queryParams: HashMap<String, String>): Call<EntityEnvelope<PNDataSyncMembership>> {
         log.debug(
@@ -82,7 +71,7 @@ class CreateMembershipEndpoint internal constructor(
     ): PNDataSyncCreateMembershipResult {
         return input.body()!!.let {
             PNDataSyncCreateMembershipResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

@@ -46,7 +46,10 @@ KMP targets are gated by `gradle.properties` flags (`ENABLE_TARGET_JS`, `ENABLE_
 - **Behavior fixes ship a regression test.** After changing production behavior, extend or add a test that fails without the fix. Do not stop at the code edit. For bugs, write the failing test first.
 - **Source edits go through the `Edit` tool** so each diff can be reviewed. Do not script source changes through Bash (`sed`, `perl`, heredocs, etc.).
 - **Do not start implementing until the user explicitly says to.** Approving a plan is not a go-ahead.
-- **Git:** commit or push only when asked. Stage new files explicitly with `git add` before committing; `git commit -am` silently skips untracked files.
+- **Git:** commit or push only when asked.
+  - **New files:** right after creating one, register it with `git add` (or `git add -N`) so it shows up in the change set. Don't stage edits to existing files until asked to commit, and never `git add -A`/`.`.
+  - **Temporary/helper files** go under `build/agent-logs/` (git-ignored) and are never added.
+  - **When asked to commit:** `git add` every file going into the commit by explicit path, including new files registered earlier, since they may have changed (`AM`) or been added with `-N`. Don't rely on `git commit -am`: it silently skips untracked files and stages nothing new. Re-check `git status` before committing.
 - **Builds, tests and linters go through `scripts/dev/`, never raw `./gradlew`** (in Claude Code a `PreToolUse` hook in `.claude/settings.json` blocks it). The wrappers print one `PASS`/`FAIL` line plus the first failing tests/errors and write the full output to `build/agent-logs/`; read that log only if the summary is not enough.
   - `scripts/dev/check.sh lint | static | compile | unit [module] [--tests X]` — `lint`, `static`, `compile` can be combined in one run (`check.sh static compile`). `static` = ktlint + detekt + Checkstyle + SpotBugs, same as CI.
   - Before reporting Kotlin changes as done, run `scripts/dev/check.sh lint`.

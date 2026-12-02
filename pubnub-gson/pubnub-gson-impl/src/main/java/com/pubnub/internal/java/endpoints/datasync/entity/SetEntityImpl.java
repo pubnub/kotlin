@@ -5,6 +5,7 @@ import com.pubnub.api.PubNub;
 import com.pubnub.api.endpoints.remoteaction.ExtendedRemoteAction;
 import com.pubnub.api.endpoints.remoteaction.MappingRemoteAction;
 import com.pubnub.api.java.endpoints.datasync.entity.SetEntity;
+import com.pubnub.api.java.models.consumer.datasync.PNDataSyncClassLevel;
 import com.pubnub.api.java.models.consumer.datasync.entity.PNDataSyncEntityConverter;
 import com.pubnub.api.java.models.consumer.datasync.entity.PNDataSyncSetEntityResult;
 import com.pubnub.internal.java.endpoints.DelegatingEndpoint;
@@ -35,6 +36,14 @@ public class SetEntityImpl
     @Nullable
     private String ifMatch;
 
+    @Setter
+    @Nullable
+    private String className;
+
+    @Setter
+    @Nullable
+    private PNDataSyncClassLevel classLevel;
+
     public SetEntityImpl(String entityId, int classVersion, final PubNub pubnubInstance) {
         super(pubnubInstance);
         this.entityId = entityId;
@@ -61,7 +70,9 @@ public class SetEntityImpl
                 classVersion,
                 status,
                 payload,
-                ifMatch
+                ifMatch,
+                className,
+                classLevel == null ? null : com.pubnub.api.models.consumer.datasync.PNDataSyncClassLevel.valueOf(classLevel.name())
         );
     }
 }

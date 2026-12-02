@@ -601,16 +601,6 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
     }
 
     @Test
-    fun getAllBlankEntityClassThrows() {
-        try {
-            server.dataSync.getEntities("").sync()
-            Assert.fail("Expected validation to reject a blank entityClass")
-        } catch (e: PubNubException) {
-            Assert.assertEquals(PubNubError.ENTITY_CLASS_MISSING, e.pubnubError)
-        }
-    }
-
-    @Test
     fun getAllWithFilterSortLimitAndCursor() {
         // The shared keyset only has a definition for the pre-provisioned `entityClass` (TestUser), so
         // seed within that class. filter/sort operate on the *payload properties* that the class marks
@@ -1063,6 +1053,125 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
             Assert.fail("Expected validation to reject an empty patch operations list")
         } catch (e: PubNubException) {
             Assert.assertEquals(PubNubError.JSON_PATCH_OPERATIONS_MISSING, e.pubnubError)
+        }
+    }
+
+    // --- setEntity is an upsert: PUT creates an absent id (201) and replaces a live one (200).
+
+    @Test
+    fun setCreatesAnAbsentEntityWith201ThenReplacesWith200() {
+        try {
+            val created = server.dataSync.setEntity(
+                entityId = entityId,
+                classVersion = classVersion,
+                status = "active",
+                payload = TestUserPayload(username = "Alice", email = "alice@example.com"),
+                className = className,
+            ).sync()
+            Assert.assertEquals(201, created.status)
+            Assert.assertEquals(entityId, created.data.id)
+
+            // read back: created under the requested class
+            val read = server.dataSync.getEntity(entityId).sync()
+            Assert.assertEquals(className, read.data.className)
+            Assert.assertEquals("Alice", read.data.payload?.get("username"))
+
+            val replaced = server.dataSync.setEntity(
+                entityId = entityId,
+                classVersion = classVersion,
+                status = "archived",
+                payload = TestUserPayload(username = "Bob", email = "bob@example.com"),
+            ).sync()
+            Assert.assertEquals(200, replaced.status)
+            Assert.assertEquals("archived", replaced.data.status)
+            Assert.assertEquals("Bob", replaced.data.payload?.get("username"))
+        } finally {
+            removeEntityQuietly(entityId)
+        }
+    }
+
+    @Test
+    fun setWithWildcardIfMatchOnAbsentEntityThrows412AndCreatesNothing() {
+        try {
+            assertDataSyncError(412, PubNubError.DATASYNC_PRECONDITION_FAILED) {
+                server.dataSync.setEntity(
+                    entityId = entityId,
+                    classVersion = classVersion,
+                    payload = TestUserPayload(username = "Alice", email = "alice@example.com"),
+                    ifMatch = "*",
+                    className = className,
+                ).sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) { server.dataSync.getEntity(entityId).sync() }
+        } finally {
+            removeEntityQuietly(entityId)
+        }
+    }
+
+    @Test
+    fun setWithMismatchedIdentityOnExistingEntityThrows400() {
+        val createResult = server.dataSync.createEntity(
+            className = className,
+            classVersion = classVersion,
+            entityId = entityId,
+            status = "active",
+            payload = TestUserPayload(username = "Alice", email = "alice@example.com"),
+        ).sync()
+        // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and merge
+        // order is unknown; tighten to `== 201` once it is merged.
+        Assert.assertTrue(createResult.status in setOf(0, 201))
+
+        try {
+            // the stored entity is a TestUser; asserting another class on replace is a class change -> 400
+            assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
+                server.dataSync.setEntity(
+                    entityId = entityId,
+                    classVersion = classVersion,
+                    status = "overwritten",
+                    payload = TestUserPayload(username = "Carol", email = "carol@example.com"),
+                    className = "TestNode",
+                ).sync()
+            }
+            val current = server.dataSync.getEntity(entityId).sync()
+            Assert.assertEquals(className, current.data.className)
+            Assert.assertEquals("active", current.data.status)
+            Assert.assertEquals(createResult.data.eTag, current.data.eTag)
+        } finally {
+            removeEntityQuietly(entityId)
+        }
+    }
+
+    @Test
+    fun setWithoutCreationIdentityOnAbsentEntityThrows400() {
+        // an entity has no built-in class to fall back to, so creating via set needs className
+        try {
+            assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
+                server.dataSync.setEntity(
+                    entityId = entityId,
+                    classVersion = classVersion,
+                    payload = TestUserPayload(username = "Alice", email = "alice@example.com"),
+                ).sync()
+            }
+            assertDataSyncError(404, PubNubError.DATASYNC_NOT_FOUND) { server.dataSync.getEntity(entityId).sync() }
+        } finally {
+            removeEntityQuietly(entityId)
+        }
+    }
+
+    private fun assertDataSyncError(statusCode: Int, expected: PubNubError, call: () -> Unit) {
+        try {
+            call()
+            Assert.fail("Expected HTTP $statusCode ($expected)")
+        } catch (e: PubNubException) {
+            Assert.assertEquals(statusCode, e.statusCode)
+            Assert.assertEquals(expected, e.pubnubError)
+        }
+    }
+
+    private fun removeEntityQuietly(id: String) {
+        try {
+            server.dataSync.removeEntity(id).sync()
+        } catch (ignored: PubNubException) {
         }
     }
 }

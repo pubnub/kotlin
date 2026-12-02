@@ -68,7 +68,7 @@ class UpdateRelationshipEndpoint internal constructor(
     ): PNDataSyncUpdateRelationshipResult {
         return input.body()!!.let {
             PNDataSyncUpdateRelationshipResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }

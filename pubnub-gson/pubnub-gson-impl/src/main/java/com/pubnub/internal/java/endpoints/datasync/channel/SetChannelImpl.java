@@ -5,6 +5,7 @@ import com.pubnub.api.PubNub;
 import com.pubnub.api.endpoints.remoteaction.ExtendedRemoteAction;
 import com.pubnub.api.endpoints.remoteaction.MappingRemoteAction;
 import com.pubnub.api.java.endpoints.datasync.channel.SetChannel;
+import com.pubnub.api.java.models.consumer.datasync.PNDataSyncClassLevel;
 import com.pubnub.api.java.models.consumer.datasync.channel.PNDataSyncChannelConverter;
 import com.pubnub.api.java.models.consumer.datasync.channel.PNDataSyncSetChannelResult;
 import com.pubnub.internal.java.endpoints.DelegatingEndpoint;
@@ -35,6 +36,14 @@ public class SetChannelImpl
     @Nullable
     private String ifMatch;
 
+    @Setter
+    @Nullable
+    private String className;
+
+    @Setter
+    @Nullable
+    private PNDataSyncClassLevel classLevel;
+
     public SetChannelImpl(String channelId, int classVersion, final PubNub pubnubInstance) {
         super(pubnubInstance);
         this.channelId = channelId;
@@ -61,7 +70,9 @@ public class SetChannelImpl
                 classVersion,
                 status,
                 payload,
-                ifMatch
+                ifMatch,
+                className,
+                classLevel == null ? null : com.pubnub.api.models.consumer.datasync.PNDataSyncClassLevel.valueOf(classLevel.name())
         );
     }
 }

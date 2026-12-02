@@ -72,6 +72,27 @@ internal class DataSyncRelationshipModelsTest {
     }
 
     @Test
+    fun setRelationshipRequest_emits_creation_identity_when_set() {
+        val json = mapper.toJson(
+            SetRelationshipRequest(
+                SetRelationshipRequestData(
+                    relationshipClassVersion = 3,
+                    relationshipClass = "rel-cls",
+                    entityAId = "a-side",
+                    entityBId = "b-side",
+                ),
+            ),
+        )
+
+        assertEquals(
+            """{"data":{"relationshipClassVersion":3,"relationshipClass":"rel-cls","entityAId":"a-side",""" +
+                """"entityBId":"b-side"}}""",
+            json,
+        )
+        assertFalse(json.contains("\"entityClass\""))
+    }
+
+    @Test
     fun dataSyncRelationship_deserializes_relationshipClass_wire_keys_into_class_fields() {
         // Regression guard for the @field:SerializedName mappings: the server serializes the
         // class-identity fields under the `relationshipClass*` wire keys, which must land on the public

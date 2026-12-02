@@ -82,7 +82,7 @@ public class DataSyncRelationshipsMain extends SnippetBase {
                 .payload(payload)
                 .async(result -> {
                     result.onSuccess(value -> {
-                        System.out.println("Replaced relationship " + value.getData().getId() + ", new eTag " + value.getData().getETag());
+                        System.out.println("Upserted relationship " + value.getData().getId() + " (status " + value.getStatus() + "), new eTag " + value.getData().getETag());
                     }).onFailure(exception -> {
                         System.out.println("Failed: " + exception.getMessage());
                     });

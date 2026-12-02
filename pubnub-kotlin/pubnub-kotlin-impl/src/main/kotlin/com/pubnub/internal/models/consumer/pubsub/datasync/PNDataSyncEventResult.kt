@@ -1,6 +1,8 @@
 package com.pubnub.internal.models.consumer.pubsub.datasync
 
 import com.google.gson.JsonDeserializer
+import com.google.gson.JsonElement
+import com.google.gson.JsonPrimitive
 import com.google.gson.annotations.JsonAdapter
 import com.pubnub.api.models.consumer.pubsub.datasync.PNDataSyncSetEventType
 import com.pubnub.internal.utils.PolymorphicDeserializer
@@ -66,7 +68,19 @@ internal data class PNDataSyncData(
 internal data class PNDataSyncDeletedData(
     val id: String,
     val deletedAt: String,
+    // `JsonElement?` rather than `String?`: Gson's String adapter throws on an object/array value, which
+    // would drop the whole delete (and its id/deletedAt). Read through [stringOrEmpty].
+    // Only meaningful on membership deletes (metadata.type == "membership").
+    val channelId: JsonElement? = null,
+    val userId: JsonElement? = null,
+    // Only meaningful on relationship deletes (metadata.type == "relationship").
+    val entityAId: JsonElement? = null,
+    val entityBId: JsonElement? = null,
 )
+
+// Same contract as the JS target (`typeof x === 'string'`): keep JSON strings only, everything else -> "".
+private fun JsonElement?.stringOrEmpty(): String =
+    (this as? JsonPrimitive)?.takeIf { it.isString }?.asString.orEmpty()
 
 @JsonAdapter(DataSyncExtractedMessageDeserializer::class)
 internal sealed class PNDataSyncEventMessage {
@@ -254,6 +268,8 @@ internal fun PNDataSyncEventMessage.toApi(): com.pubnub.api.models.consumer.pubs
                 classVersion = md.classVersion,
                 id = data.id,
                 deletedAt = data.deletedAt,
+                channelId = data.channelId.stringOrEmpty(),
+                userId = data.userId.stringOrEmpty(),
             )
 
         is PNSetDataSyncRelationshipEventMessage ->
@@ -278,6 +294,8 @@ internal fun PNDataSyncEventMessage.toApi(): com.pubnub.api.models.consumer.pubs
                 classVersion = md.classVersion,
                 id = data.id,
                 deletedAt = data.deletedAt,
+                entityAId = data.entityAId.stringOrEmpty(),
+                entityBId = data.entityBId.stringOrEmpty(),
             )
 
         is PNUnknownDataSyncEventMessage ->

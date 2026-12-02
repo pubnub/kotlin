@@ -91,7 +91,7 @@ class DataSyncChannelsMain {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced channel ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted channel ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end

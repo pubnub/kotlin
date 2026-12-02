@@ -131,6 +131,8 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        className: String?,
+        classLevel: PNDataSyncClassLevel?,
     ): SetEntity {
         return SetEntityEndpoint(
             pubnub = pubnub,
@@ -139,6 +141,8 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
             status = status,
             payload = payload,
             ifMatch = ifMatch,
+            className = className,
+            classLevel = classLevel,
         )
     }
 
@@ -206,6 +210,8 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        className: String?,
+        classLevel: PNDataSyncClassLevel?,
     ): SetUser {
         return SetUserEndpoint(
             pubnub = pubnub,
@@ -214,6 +220,8 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
             status = status,
             payload = payload,
             ifMatch = ifMatch,
+            className = className,
+            classLevel = classLevel,
         )
     }
 
@@ -281,6 +289,8 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        className: String?,
+        classLevel: PNDataSyncClassLevel?,
     ): SetChannel {
         return SetChannelEndpoint(
             pubnub = pubnub,
@@ -289,6 +299,8 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
             status = status,
             payload = payload,
             ifMatch = ifMatch,
+            className = className,
+            classLevel = classLevel,
         )
     }
 
@@ -356,6 +368,8 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        channelId: String?,
+        userId: String?,
     ): SetMembership {
         return SetMembershipEndpoint(
             pubnub = pubnub,
@@ -364,6 +378,8 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
             status = status,
             payload = payload,
             ifMatch = ifMatch,
+            channelId = channelId,
+            userId = userId,
         )
     }
 
@@ -435,6 +451,9 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
         status: String?,
         payload: Any?,
         ifMatch: String?,
+        entityAId: String?,
+        entityBId: String?,
+        className: String?,
     ): SetRelationship {
         return SetRelationshipEndpoint(
             pubnub = pubnub,
@@ -443,6 +462,9 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
             status = status,
             payload = payload,
             ifMatch = ifMatch,
+            entityAId = entityAId,
+            entityBId = entityBId,
+            className = className,
         )
     }
 }

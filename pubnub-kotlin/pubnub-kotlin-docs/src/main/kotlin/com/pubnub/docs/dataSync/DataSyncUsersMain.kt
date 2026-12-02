@@ -91,7 +91,7 @@ class DataSyncUsersMain {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced user ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted user ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end

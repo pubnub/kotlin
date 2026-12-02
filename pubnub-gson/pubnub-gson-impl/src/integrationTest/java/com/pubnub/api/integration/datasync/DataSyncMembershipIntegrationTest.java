@@ -438,6 +438,140 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    // --- setMembership is an upsert (PUT create-or-replace).
+
+    @Test
+    public void setCreatesAnAbsentMembershipWith201ThenReplacesWith200() throws PubNubException {
+        final String run = random();
+        final String channelId = "channel-" + run;
+        final String userId = "user-" + run;
+        final String membershipId = "membership-" + run;
+        createChannel(channelId);
+        createUser(userId);
+
+        try {
+            // first set on a fresh id -> creates the membership; channelId + userId are required to create
+            final PNDataSyncSetMembershipResult created = server.dataSync().setMembership(membershipId, classVersion)
+                    .channelId(channelId)
+                    .userId(userId)
+                    .status("active")
+                    .payload(rolePayload("admin"))
+                    .sync();
+            assertEquals(201, created.getStatus());
+
+            final PNDataSyncGetMembershipResult afterCreate = server.dataSync().getMembership(membershipId).sync();
+            assertEquals(channelId, afterCreate.getData().getChannelId());
+            assertEquals(userId, afterCreate.getData().getUserId());
+            assertEquals("admin", afterCreate.getData().getPayload().get("role"));
+
+            // second set on the now-existing id -> replaces it in full (identity passed again as an assertion)
+            final PNDataSyncSetMembershipResult replaced = server.dataSync().setMembership(membershipId, classVersion)
+                    .channelId(channelId)
+                    .userId(userId)
+                    .payload(rolePayload("member"))
+                    .sync();
+            assertEquals(200, replaced.getStatus());
+
+            final PNDataSyncGetMembershipResult afterReplace = server.dataSync().getMembership(membershipId).sync();
+            assertEquals(channelId, afterReplace.getData().getChannelId());
+            assertEquals(userId, afterReplace.getData().getUserId());
+            assertEquals("member", afterReplace.getData().getPayload().get("role"));
+        } finally {
+            bestEffortRemoveMembership(membershipId);
+            bestEffortRemoveChannel(channelId);
+            bestEffortRemoveUser(userId);
+        }
+    }
+
+    @Test
+    public void setWithWildcardIfMatchOnAbsentMembershipThrows412AndCreatesNothing() throws PubNubException {
+        final String run = random();
+        final String channelId = "channel-" + run;
+        final String userId = "user-" + run;
+        final String membershipId = "membership-" + run;
+        createChannel(channelId);
+        createUser(userId);
+
+        try {
+            try {
+                server.dataSync().setMembership(membershipId, classVersion)
+                        .channelId(channelId)
+                        .userId(userId)
+                        .ifMatch("*")
+                        .sync();
+                fail("Expected a 412 when setting an absent membership with ifMatch(\"*\")");
+            } catch (PubNubException e) {
+                assertEquals(412, e.getStatusCode());
+                assertEquals(PubNubError.DATASYNC_PRECONDITION_FAILED, e.getPubnubError());
+            }
+
+            try {
+                server.dataSync().getMembership(membershipId).sync();
+                fail("Expected a 404: the update-only set must not have created the membership");
+            } catch (PubNubException e) {
+                assertEquals(404, e.getStatusCode());
+                assertEquals(PubNubError.DATASYNC_NOT_FOUND, e.getPubnubError());
+            }
+        } finally {
+            bestEffortRemoveMembership(membershipId);
+            bestEffortRemoveChannel(channelId);
+            bestEffortRemoveUser(userId);
+        }
+    }
+
+    @Test
+    public void setWithMismatchedIdentityOnExistingMembershipThrows400() throws PubNubException {
+        final String run = random();
+        final String channelId = "channel-" + run;
+        final String userId = "user-" + run;
+        final String otherUserId = "user-other-" + run;
+        final String membershipId = "membership-" + run;
+        createChannel(channelId);
+        createUser(userId);
+        createUser(otherUserId);
+
+        try {
+            final PNDataSyncCreateMembershipResult createResult = server.dataSync()
+                    .createMembership(channelId, userId, classVersion)
+                    .membershipId(membershipId)
+                    .payload(rolePayload("admin"))
+                    .sync();
+            // Tolerant because the separate status fix (datasync-status-sdk-bug.md) ships in the same release and
+            // merge order is unknown; tighten to == 201 once it is merged.
+            assertTrue("create status was " + createResult.getStatus(),
+                    createResult.getStatus() == 0 || createResult.getStatus() == 201);
+
+            try {
+                // the linked user is immutable; asserting another (existing) user on replace is a mismatch
+                server.dataSync().setMembership(membershipId, classVersion)
+                        .channelId(channelId)
+                        .userId(otherUserId)
+                        .payload(rolePayload("member"))
+                        .sync();
+                fail("Expected a 400 when setting a membership with a mismatched userId");
+            } catch (PubNubException e) {
+                assertEquals(400, e.getStatusCode());
+                assertEquals(PubNubError.DATASYNC_BAD_REQUEST, e.getPubnubError());
+            }
+
+            // the rejected set must leave the stored membership unchanged
+            final PNDataSyncGetMembershipResult getResult = server.dataSync().getMembership(membershipId).sync();
+            assertEquals(userId, getResult.getData().getUserId());
+            assertEquals("admin", getResult.getData().getPayload().get("role"));
+        } finally {
+            bestEffortRemoveMembership(membershipId);
+            bestEffortRemoveChannel(channelId);
+            bestEffortRemoveUser(userId);
+            bestEffortRemoveUser(otherUserId);
+        }
+    }
+
+    private static Map<String, Object> rolePayload(String role) {
+        final Map<String, Object> payload = new HashMap<>();
+        payload.put("role", role);
+        return payload;
+    }
+
     private void grantAndAuthenticate(com.pubnub.api.java.PubNub client, String authorizedUUID, TokenGrant... grants) throws PubNubException {
         final String token = server.grantToken(60)
                 .authorizedUserId(new UserId(authorizedUUID))

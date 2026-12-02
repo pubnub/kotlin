@@ -1,6 +1,7 @@
 package com.pubnub.api.integration.dataSync
 
 import com.pubnub.api.PubNub
+import com.pubnub.api.PubNubException
 import com.pubnub.api.enums.PNStatusCategory
 import com.pubnub.api.integration.BaseIntegrationTest
 import com.pubnub.api.models.consumer.PNStatus
@@ -254,6 +255,57 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         Assert.assertEquals("Alice", createLeaf!!.data.payload?.get("username"))
         Assert.assertEquals(userId, deleteLeaf!!.id)
         Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
+    }
+
+    @Test
+    fun setUserOnAbsentIdDeliversCreateThenReplaceDeliversUpdate() {
+        // setUser is an upsert: the create-via-PUT is delivered as CREATE, the following replace as UPDATE
+        val userId = "user-rt-upsert-" + CommonUtils.randomValue()
+        val sawCreate = CountDownLatch(1)
+        val sawUpdate = CountDownLatch(1)
+        var createLeaf: PNSetDataSyncUserEventMessage? = null
+
+        val subscription = server.dataSyncUser(userId).subscription()
+        subscription.onDataSync = { result ->
+            val msg = result.extractedMessage
+            if (msg is PNSetDataSyncUserEventMessage) {
+                when (msg.event) {
+                    PNDataSyncSetEventType.CREATE -> {
+                        createLeaf = msg
+                        sawCreate.countDown()
+                    }
+                    PNDataSyncSetEventType.UPDATE -> sawUpdate.countDown()
+                }
+            }
+        }
+        subscribeAndAwaitConnect(server, subscription)
+
+        try {
+            val created = server.dataSync.setUser(
+                userId = userId,
+                classVersion = classVersion,
+                status = "active",
+                payload = mapOf("username" to "Alice"),
+            ).sync()
+            Assert.assertEquals(201, created.status)
+            server.dataSync.setUser(
+                userId = userId,
+                classVersion = classVersion,
+                status = "archived",
+                payload = mapOf("username" to "Alice Cooper"),
+            ).sync()
+
+            Assert.assertTrue("Expected a create user event from set on an absent id", sawCreate.await(15, TimeUnit.SECONDS))
+            Assert.assertTrue("Expected an update user event from the replace", sawUpdate.await(15, TimeUnit.SECONDS))
+            Assert.assertEquals(userId, createLeaf!!.data.id)
+            Assert.assertEquals("active", createLeaf!!.data.status)
+        } finally {
+            subscription.unsubscribe()
+            try {
+                server.dataSync.removeUser(userId).sync()
+            } catch (ignored: PubNubException) {
+            }
+        }
     }
 
     @Test
@@ -607,6 +659,8 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             assertEnvelope(createLeaf!!, createChannel, "membership", "Membership", "Global", channelId)
             Assert.assertEquals(membershipId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
+            Assert.assertEquals(channelId, deleteLeaf!!.channelId)
+            Assert.assertEquals(userId, deleteLeaf!!.userId)
         } finally {
             client.unsubscribeAll()
             client.destroy()
@@ -679,6 +733,8 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(userId, createLeaf!!.data.userId)
             Assert.assertEquals(membershipId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
+            Assert.assertEquals(channelId, deleteLeaf!!.channelId)
+            Assert.assertEquals(userId, deleteLeaf!!.userId)
         } finally {
             try {
                 server.dataSync.removeChannel(channelId).sync()
@@ -771,6 +827,8 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             assertEnvelope(createLeaf!!, createChannel, "relationship", "TestFriendship", "SubKey", entityAId)
             Assert.assertEquals(relationshipId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
+            Assert.assertEquals(entityAId, deleteLeaf!!.entityAId)
+            Assert.assertEquals(entityBId, deleteLeaf!!.entityBId)
         } finally {
             client.unsubscribeAll()
             client.destroy()
@@ -854,6 +912,8 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(entityBId, createLeaf!!.data.entityBId)
             Assert.assertEquals(relationshipId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
+            Assert.assertEquals(entityAId, deleteLeaf!!.entityAId)
+            Assert.assertEquals(entityBId, deleteLeaf!!.entityBId)
         } finally {
             try {
                 server.dataSync.removeEntity(entityAId).sync()
@@ -861,6 +921,117 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             }
             try {
                 server.dataSync.removeEntity(entityBId).sync()
+            } catch (ignored: Exception) {
+            }
+        }
+    }
+
+    @Test
+    fun membershipDeleteIdentifiesWhichUserLeft() {
+        val run = CommonUtils.randomValue()
+        val channelId = "channel-left-$run"
+        val user1 = "user-left1-$run"
+        val user2 = "user-left2-$run"
+        val membership1 = "membership-left1-$run"
+        val membership2 = "membership-left2-$run"
+        val sawDelete = CountDownLatch(1)
+        var deleteLeaf: PNDeleteDataSyncMembershipEventMessage? = null
+
+        server.dataSync.createChannel(classVersion = classVersion, channelId = channelId, payload = mapOf("name" to "Chan-$run")).sync()
+        server.dataSync.createUser(classVersion = classVersion, userId = user1, payload = mapOf("name" to "User1-$run")).sync()
+        server.dataSync.createUser(classVersion = classVersion, userId = user2, payload = mapOf("name" to "User2-$run")).sync()
+        try {
+            server.dataSync.createMembership(
+                channelId = channelId,
+                userId = user1,
+                classVersion = classVersion,
+                membershipId = membership1,
+            ).sync()
+            server.dataSync.createMembership(
+                channelId = channelId,
+                userId = user2,
+                classVersion = classVersion,
+                membershipId = membership2,
+            ).sync()
+
+            val subscription = server.dataSyncChannel(channelId).subscription()
+            subscription.onDataSync = { result ->
+                val msg = result.extractedMessage
+                // Match on id, not arrival order.
+                if (msg is PNDeleteDataSyncMembershipEventMessage && msg.id == membership1) {
+                    deleteLeaf = msg
+                    sawDelete.countDown()
+                }
+            }
+            subscribeAndAwaitConnect(server, subscription)
+
+            server.dataSync.removeMembership(membership1).sync()
+
+            Assert.assertTrue("Expected a delete membership event", sawDelete.await(15, TimeUnit.SECONDS))
+            Assert.assertEquals(user1, deleteLeaf!!.userId)
+            Assert.assertEquals(channelId, deleteLeaf!!.channelId)
+        } finally {
+            server.unsubscribeAll()
+            // Channel/user delete soft-cascades the remaining membership.
+            try {
+                server.dataSync.removeChannel(channelId).sync()
+            } catch (ignored: Exception) {
+            }
+            try {
+                server.dataSync.removeUser(user1).sync()
+            } catch (ignored: Exception) {
+            }
+            try {
+                server.dataSync.removeUser(user2).sync()
+            } catch (ignored: Exception) {
+            }
+        }
+    }
+
+    @Test
+    fun cascadeMembershipDeleteOnUserDeleteIdentifiesUser() {
+        val run = CommonUtils.randomValue()
+        val channelId = "channel-cascade-$run"
+        val userId = "user-cascade-$run"
+        val membershipId = "membership-cascade-$run"
+        val sawDelete = CountDownLatch(1)
+        var deleteLeaf: PNDeleteDataSyncMembershipEventMessage? = null
+
+        server.dataSync.createChannel(classVersion = classVersion, channelId = channelId, payload = mapOf("name" to "Chan-$run")).sync()
+        server.dataSync.createUser(classVersion = classVersion, userId = userId, payload = mapOf("name" to "User-$run")).sync()
+        try {
+            server.dataSync.createMembership(
+                channelId = channelId,
+                userId = userId,
+                classVersion = classVersion,
+                membershipId = membershipId,
+            ).sync()
+
+            val subscription = server.dataSyncChannel(channelId).subscription()
+            subscription.onDataSync = { result ->
+                val msg = result.extractedMessage
+                if (msg is PNDeleteDataSyncMembershipEventMessage && msg.id == membershipId) {
+                    deleteLeaf = msg
+                    sawDelete.countDown()
+                }
+            }
+            subscribeAndAwaitConnect(server, subscription)
+
+            // Deleting the user soft-cascades its membership; the cascade delete carries the endpoint ids too.
+            server.dataSync.removeUser(userId).sync()
+
+            Assert.assertTrue("Expected a cascade membership delete event", sawDelete.await(15, TimeUnit.SECONDS))
+            Assert.assertEquals(userId, deleteLeaf!!.userId)
+            Assert.assertEquals(channelId, deleteLeaf!!.channelId)
+        } finally {
+            server.unsubscribeAll()
+            // The membership is already cascade-deleted with the user; don't remove it again.
+            try {
+                server.dataSync.removeChannel(channelId).sync()
+            } catch (ignored: Exception) {
+            }
+            try {
+                server.dataSync.removeUser(userId).sync()
             } catch (ignored: Exception) {
             }
         }

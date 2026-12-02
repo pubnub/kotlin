@@ -93,7 +93,7 @@ class DataSyncEntitiesMain {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced entity ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted entity ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end

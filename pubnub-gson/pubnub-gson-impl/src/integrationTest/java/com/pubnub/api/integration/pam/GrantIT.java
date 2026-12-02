@@ -38,6 +38,7 @@ public class GrantIT extends BaseIntegrationTest {
                         .joinEnabled(false)
                         .writeEnabled(false)
                         .build())))
+                .categories(Collections.emptyMap())
                 .build();
 
         PNAccessManagerGrantResult result2 = getServer()

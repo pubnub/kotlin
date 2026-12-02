@@ -29,6 +29,8 @@ class SetMembershipEndpoint internal constructor(
     private val status: String?,
     private val payload: Any?,
     private val ifMatch: String?,
+    private val channelId: String?,
+    private val userId: String?,
 ) : EndpointCore<EntityEnvelope<PNDataSyncMembership>, PNDataSyncSetMembershipResult>(pubnub), SetMembership {
     private val log: PNLogger = LoggerManager.instance.getLogger(pubnub.logConfig, this::class.java)
 
@@ -48,7 +50,9 @@ class SetMembershipEndpoint internal constructor(
                         "classVersion" to classVersion,
                         "status" to (status ?: ""),
                         "payload" to (payload ?: ""),
-                        "ifMatch" to (ifMatch ?: "")
+                        "ifMatch" to (ifMatch ?: ""),
+                        "channelId" to (channelId ?: ""),
+                        "userId" to (userId ?: "")
                     ),
                     operation = this::class.simpleName
                 ),
@@ -65,6 +69,8 @@ class SetMembershipEndpoint internal constructor(
                             relationshipClassVersion = classVersion,
                             status = status,
                             payload = payload,
+                            channelId = channelId,
+                            userId = userId,
                         ),
                 ),
             ifMatch = ifMatch,
@@ -72,15 +78,14 @@ class SetMembershipEndpoint internal constructor(
         )
     }
 
+    // The response body carries no `status`; report the HTTP code instead (201 created, 200 replaced).
     override fun createResponse(
         input: Response<EntityEnvelope<PNDataSyncMembership>>,
     ): PNDataSyncSetMembershipResult {
-        return input.body()!!.let {
-            PNDataSyncSetMembershipResult(
-                status = it.status,
-                data = it.data,
-            )
-        }
+        return PNDataSyncSetMembershipResult(
+            status = input.code(),
+            data = input.body()!!.data,
+        )
     }
 
     override fun operationType(): PNOperationType = PNOperationType.PNSetMembershipOperation

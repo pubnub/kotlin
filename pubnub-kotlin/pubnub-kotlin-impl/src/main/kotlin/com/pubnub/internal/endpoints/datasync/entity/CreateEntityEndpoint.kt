@@ -1,7 +1,5 @@
 package com.pubnub.internal.endpoints.datasync.entity
 
-import com.pubnub.api.PubNubError
-import com.pubnub.api.PubNubException
 import com.pubnub.api.endpoints.datasync.entity.CreateEntity
 import com.pubnub.api.enums.PNOperationType
 import com.pubnub.api.logging.LogMessage
@@ -33,13 +31,6 @@ class CreateEntityEndpoint internal constructor(
     private val payload: Any?,
 ) : EndpointCore<EntityEnvelope<PNDataSyncEntity>, PNDataSyncCreateEntityResult>(pubnub), CreateEntity {
     private val log: PNLogger = LoggerManager.instance.getLogger(pubnub.logConfig, this::class.java)
-
-    override fun validateParams() {
-        super.validateParams()
-        if (className.isBlank()) {
-            throw PubNubException(PubNubError.ENTITY_CLASS_MISSING)
-        }
-    }
 
     override fun doWork(queryParams: HashMap<String, String>): Call<EntityEnvelope<PNDataSyncEntity>> {
         log.debug(
@@ -79,7 +70,7 @@ class CreateEntityEndpoint internal constructor(
     override fun createResponse(input: Response<EntityEnvelope<PNDataSyncEntity>>): PNDataSyncCreateEntityResult {
         return input.body()!!.let {
             PNDataSyncCreateEntityResult(
-                status = it.status,
+                status = input.code(),
                 data = it.data,
             )
         }
