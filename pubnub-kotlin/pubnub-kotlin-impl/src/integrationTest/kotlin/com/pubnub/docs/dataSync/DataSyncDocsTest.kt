@@ -86,6 +86,14 @@ class DataSyncDocsTest {
     private fun assertPrinted(out: Stdout, text: String) =
         Wait.eventually("the sample printed \"$text\"", timeoutMs = 20_000) { out.assertPrinted(text) }
 
+    private fun assertUpserted(out: Stdout, kind: String, id: String, eTag: String) =
+        Wait.eventually("the sample printed the upserted $kind $id", timeoutMs = 20_000) {
+            assertTrue(
+                out.lines("Upserted $kind $id (status ").any { it.endsWith(", new eTag $eTag") },
+                "no 'Upserted $kind $id (status N), new eTag $eTag' line. Printed: ${out.text()}",
+            )
+        }
+
     private fun assertPrintedLine(out: Stdout, line: String) =
         Wait.eventually("the sample printed the line \"$line\"", timeoutMs = 20_000) {
             assertTrue(out.text().lines().contains(line), "the sample did not print the line \"$line\". Printed: ${out.text().take(800)}")
@@ -336,7 +344,7 @@ class DataSyncDocsTest {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced user ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted user ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end
@@ -345,7 +353,7 @@ class DataSyncDocsTest {
         val after = DataSyncKit.awaitRead("Alice shows the new name", { server.dataSync.getUser(ALICE).sync().data }) {
             assertEquals("Alice B.", it.payload?.get("name"))
         }
-        assertPrinted(out, "Replaced user user-alice, new eTag ${after.eTag}")
+        assertUpserted(out, "user", "user-alice", after.eTag)
         assertNoFailure(out)
         assertNotEquals(before.eTag, after.eTag, "the write produced a new eTag")
     }
@@ -650,7 +658,7 @@ class DataSyncDocsTest {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced channel ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted channel ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end
@@ -659,7 +667,7 @@ class DataSyncDocsTest {
         val after = DataSyncKit.awaitRead("the channel shows the new name", { server.dataSync.getChannel(SUMMER).sync().data }) {
             assertEquals("Summer Sale 2026", it.payload?.get("name"))
         }
-        assertPrinted(out, "Replaced channel channel-summer-sale, new eTag ${after.eTag}")
+        assertUpserted(out, "channel", "channel-summer-sale", after.eTag)
         assertNoFailure(out)
         assertNotEquals(before.eTag, after.eTag)
     }
@@ -991,7 +999,7 @@ class DataSyncDocsTest {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced membership ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted membership ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end
@@ -1000,7 +1008,7 @@ class DataSyncDocsTest {
         val after = DataSyncKit.awaitRead("the membership shows the new role", { server.dataSync.getMembership(SUMMER_MEMBERSHIP).sync().data }) {
             assertEquals(mapOf("role" to "moderator"), it.payload)
         }
-        assertPrinted(out, "Replaced membership membership-alice-summer-sale, new eTag ${after.eTag}")
+        assertUpserted(out, "membership", "membership-alice-summer-sale", after.eTag)
         assertNoFailure(out)
         assertNotEquals(before.eTag, after.eTag)
         assertEquals(ALICE, after.userId)
@@ -1310,7 +1318,7 @@ class DataSyncDocsTest {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced entity ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted entity ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end
@@ -1320,7 +1328,7 @@ class DataSyncDocsTest {
             assertEquals(79.99, (it.payload?.get("price") as Number).toDouble())
             assertEquals(8, (it.payload?.get("stock") as Number).toInt())
         }
-        assertPrinted(out, "Replaced entity product-sneaker-42, new eTag ${after.eTag}")
+        assertUpserted(out, "entity", "product-sneaker-42", after.eTag)
         assertNoFailure(out)
         assertNotEquals(before.eTag, after.eTag)
     }
@@ -1629,7 +1637,7 @@ class DataSyncDocsTest {
             result.onFailure { exception ->
                 println("Failed: ${exception.message}")
             }.onSuccess { value ->
-                println("Replaced relationship ${value.data.id}, new eTag ${value.data.eTag}")
+                println("Upserted relationship ${value.data.id} (status ${value.status}), new eTag ${value.data.eTag}")
             }
         }
         // snippet.end
@@ -1638,7 +1646,7 @@ class DataSyncDocsTest {
         val after = DataSyncKit.awaitRead("the link shows the tier", { server.dataSync.getRelationship(LINK).sync().data }) {
             assertEquals(mapOf("since" to "2026-07-13", "tier" to "gold"), it.payload)
         }
-        assertPrinted(out, "Replaced relationship rel-bob-owns-sneaker-42, new eTag ${after.eTag}")
+        assertUpserted(out, "relationship", "rel-bob-owns-sneaker-42", after.eTag)
         assertNoFailure(out)
         assertNotEquals(before.eTag, after.eTag)
         assertEquals(BOB, after.entityAId)
@@ -1887,11 +1895,11 @@ class DataSyncDocsTest {
                     is PNDeleteDataSyncChannelEventMessage ->
                         println("Channel ${message.id} deleted at ${message.deletedAt}")
                     is PNDeleteDataSyncMembershipEventMessage ->
-                        println("Membership ${message.id} deleted at ${message.deletedAt}")
+                        println("Membership ${message.id} (user ${message.userId} in channel ${message.channelId}) deleted at ${message.deletedAt}")
                     is PNDeleteDataSyncEntityEventMessage ->
                         println("Entity ${message.id} deleted at ${message.deletedAt}")
                     is PNDeleteDataSyncRelationshipEventMessage ->
-                        println("Relationship ${message.id} deleted at ${message.deletedAt}")
+                        println("Relationship ${message.id} (${message.entityAId} <-> ${message.entityBId}) deleted at ${message.deletedAt}")
                     else ->
                         println("Unknown DataSync event of type ${message.type}")
                 }
