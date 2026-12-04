@@ -5,6 +5,7 @@ import cocoapods.PubNubSwift.signalWithChannel
 import com.pubnub.api.models.consumer.PNPublishResult
 import com.pubnub.api.v2.callbacks.Consumer
 import com.pubnub.api.v2.callbacks.Result
+import com.pubnub.kmp.messageArg
 import com.pubnub.kmp.onFailureHandler
 import com.pubnub.kmp.onSuccessHandler
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -19,7 +20,7 @@ class SignalImpl(
     override fun async(callback: Consumer<Result<PNPublishResult>>) {
         pubnub.signalWithChannel(
             channel = channel,
-            message = message,
+            message = messageArg(message),
             customMessageType = customMessageType,
             onSuccess = callback.onSuccessHandler { PNPublishResult(it.toLong()) },
             onFailure = callback.onFailureHandler()

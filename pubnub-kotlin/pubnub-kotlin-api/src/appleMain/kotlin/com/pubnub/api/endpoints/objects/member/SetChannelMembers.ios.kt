@@ -1,6 +1,5 @@
 package com.pubnub.api.endpoints.objects.member
 
-import cocoapods.PubNubSwift.KMPAnyJSON
 import cocoapods.PubNubSwift.KMPMemberIncludeFields
 import cocoapods.PubNubSwift.KMPMembershipMetadata
 import cocoapods.PubNubSwift.KMPPubNub
@@ -17,6 +16,7 @@ import com.pubnub.api.v2.callbacks.Result
 import com.pubnub.kmp.PNFuture
 import com.pubnub.kmp.createPNMember
 import com.pubnub.kmp.createPubNubHashedPage
+import com.pubnub.kmp.customArg
 import com.pubnub.kmp.filterAndMap
 import com.pubnub.kmp.onFailureHandler
 import com.pubnub.kmp.onSuccessHandler3
@@ -42,7 +42,7 @@ class SetChannelMembersImpl(
     override fun async(callback: Consumer<Result<PNMemberArrayResult>>) {
         pubnub.setChannelMembersWithChannel(
             channel = channelId,
-            users = users.map { KMPUserMetadata(it.uuid, KMPAnyJSON(it.custom), it.type, it.status) },
+            users = users.map { KMPUserMetadata(it.uuid, customArg(it.custom), it.type, it.status) },
             limit = limit?.let { NSNumber(it) },
             page = createPubNubHashedPage(from = page),
             filter = filter,

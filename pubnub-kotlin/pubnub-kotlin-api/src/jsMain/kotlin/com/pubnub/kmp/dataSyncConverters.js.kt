@@ -44,6 +44,31 @@ internal fun PubNubJs.DataSyncEvent.toDataSyncEventResult(): PNDataSyncEventResu
     )
 }
 
+/**
+ * [toDataSyncEventResult] that never throws into npm's event dispatch: a malformed event is dropped (`null`) and
+ * `console.warn("DataSync event dropped: type=<t> event=<e>: <message>")` is logged once per `(type, event)` key.
+ * [dropped] holds the keys already logged; it belongs to one listener / subscription and is only touched on the JS
+ * thread.
+ */
+internal fun PubNubJs.DataSyncEvent.safeDataSync(dropped: MutableSet<String>): PNDataSyncEventResult? =
+    try {
+        toDataSyncEventResult()
+    } catch (e: Throwable) {
+        val message: dynamic = this.asDynamic()?.message
+        val type = (message?.type as? String) ?: "?"
+        val event = (message?.event as? String) ?: "?"
+        if (dropped.add("$type/$event")) {
+            console.warn("DataSync event dropped: type=$type event=$event: ${e.message}")
+        }
+        null
+    }
+
+/** npm's `onDataSync` handler for one listener: converts with [safeDataSync] and passes every kept event to [deliver]. */
+internal fun dataSyncEventHandler(deliver: (PNDataSyncEventResult) -> Unit): (PubNubJs.DataSyncEvent) -> Unit {
+    val dropped = mutableSetOf<String>()
+    return { event -> event.safeDataSync(dropped)?.let(deliver) }
+}
+
 private fun PubNubJs.DataSyncMessage.toDataSyncEventMessage(): PNDataSyncEventMessage {
     val source = source.unsafeCast<String?>() ?: SOURCE_DATA_SYNC
     val classVersion = classVersion?.toInt()
@@ -199,9 +224,14 @@ private fun PubNubJs.DataSyncMessage.toDataSyncEventMessage(): PNDataSyncEventMe
                 classLevel?.let { put("classLevel", it) }
                 classVersion?.let { put("classVersion", it) }
             },
-            data.unsafeCast<JsMap<Any?>?>()?.toMap()
+            @Suppress("UNCHECKED_CAST")
+            (fromDataSyncJs(EVENT_OP, data) as? Map<String, Any?>)
         )
     }
 }
 
-private fun payloadOf(raw: dynamic): Map<String, Any?>? = raw.payload.unsafeCast<JsMap<Any?>?>()?.toMap()
+private const val EVENT_OP = "event"
+
+// Deep conversion (nested objects -> Map, arrays -> List), the same rules as the REST results.
+@Suppress("UNCHECKED_CAST")
+private fun payloadOf(raw: dynamic): Map<String, Any?>? = fromDataSyncJs(EVENT_OP, raw.payload) as? Map<String, Any?>

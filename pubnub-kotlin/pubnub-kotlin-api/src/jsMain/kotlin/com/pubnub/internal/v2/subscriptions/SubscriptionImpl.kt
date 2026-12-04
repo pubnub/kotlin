@@ -4,6 +4,7 @@ import com.pubnub.api.callbacks.Listener
 import com.pubnub.api.models.consumer.pubsub.PNMessageResult
 import com.pubnub.api.models.consumer.pubsub.PNPresenceEventResult
 import com.pubnub.api.models.consumer.pubsub.PNSignalResult
+import com.pubnub.api.models.consumer.pubsub.datasync.PNDataSyncEventResult
 import com.pubnub.api.models.consumer.pubsub.files.PNFileEventResult
 import com.pubnub.api.models.consumer.pubsub.message_actions.PNMessageActionResult
 import com.pubnub.api.models.consumer.pubsub.objects.PNObjectEventResult
@@ -11,8 +12,26 @@ import com.pubnub.api.v2.callbacks.EventListener
 import com.pubnub.api.v2.subscriptions.Subscription
 import com.pubnub.api.v2.subscriptions.SubscriptionCursor
 import com.pubnub.api.v2.subscriptions.SubscriptionSet
+import com.pubnub.kmp.safeDataSync
+import PubNub as PubNubJs
 
 class SubscriptionImpl(private val jsSubscription: dynamic) : Subscription {
+    private val droppedDataSyncEvents = mutableSetOf<String>()
+
+    private var dataSyncCallback: ((PNDataSyncEventResult) -> Unit)? = null
+
+    /** Sets npm's `subscription.onDataSync`; a malformed event is dropped (see `safeDataSync`). */
+    override var onDataSync: ((PNDataSyncEventResult) -> Unit)?
+        get() = dataSyncCallback
+        set(value) {
+            dataSyncCallback = value
+            jsSubscription.onDataSync = if (value == null) {
+                undefined
+            } else {
+                { event: PubNubJs.DataSyncEvent -> event.safeDataSync(droppedDataSyncEvents)?.let(value) }
+            }
+        }
+
     override fun close() {
         unsubscribe()
     }

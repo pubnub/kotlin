@@ -8,7 +8,10 @@
 #   scripts/dev/check.sh compile                      # main + test sources, all modules
 #   scripts/dev/check.sh unit                         # all unit tests
 #   scripts/dev/check.sh unit <module> [--tests X]    # e.g. :pubnub-kotlin:pubnub-kotlin-impl --tests "com.pubnub.foo.BarTest"
-#   scripts/dev/check.sh format                       # ktlintFormat (WRITES files; run on request only)
+#   scripts/dev/check.sh unit-ios [<module>] [--tests X]   # iosSimulatorArm64Test (macOS + Xcode + CocoaPods; may need: pod repo update)
+#   scripts/dev/check.sh unit-js|unit-jvm [<module>] [--tests X]   # KMP jsTest / jvmTest (pass --tests: commonTest has live-network classes)
+#   scripts/dev/check.sh yarn-lock                    # kotlinUpgradeYarnLock (WRITES kotlin-js-store/yarn.lock)
+#   scripts/dev/check.sh format                      # ktlintFormat (WRITES files; run on request only)
 #
 # Integration tests are intentionally NOT here; see integration-kotlin.sh / integration-gson.sh.
 set -uo pipefail
@@ -25,6 +28,30 @@ if [ "${1:-}" = "unit" ]; then
   exit $?
 fi
 
+case "${1:-}" in
+  unit-ios|unit-js|unit-jvm)
+    name="$1"; shift
+    case "$name" in
+      unit-ios) task=iosSimulatorArm64Test ;;
+      unit-js)  task=jsNodeTest ;;  # the aggregate jsTest does not accept --tests
+      unit-jvm) task=jvmTest ;;
+    esac
+    # A module is recognized by a leading ':'; anything else (e.g. --tests X) is passed through as a Gradle argument.
+    if [ $# -gt 0 ] && [ "${1#:}" != "$1" ]; then
+      module="$1"; shift
+      run_gradle "$name" . "$module:$task" "$@"
+    else
+      run_gradle "$name" . "$task" "$@"
+    fi
+    exit $?
+    ;;
+  yarn-lock)
+    # Regenerates kotlin-js-store/yarn.lock after an npm dependency bump (WRITES the lock file).
+    run_gradle yarn-lock . kotlinUpgradeYarnLock
+    exit $?
+    ;;
+esac
+
 # lint / static / compile / format can be combined in one Gradle run, e.g. `check.sh static compile`.
 tasks=()
 name=""
@@ -34,10 +61,10 @@ for word in "$@"; do
     static)  tasks+=(ktlintCheck detekt checkstyleMain spotbugsMain) ;;  # same set as CI run-validations.yml
     compile) tasks+=(compileKotlin compileKotlinJvm compileJava compileTestKotlin compileTestKotlinJvm compileTestJava) ;;
     format)  tasks+=(ktlintFormat) ;;
-    *) sed -n '2,13p' "$0"; exit 64 ;;
+    *) sed -n '2,16p' "$0"; exit 64 ;;
   esac
   name="${name:+$name+}$word"
 done
-[ ${#tasks[@]} -eq 0 ] && { sed -n '2,13p' "$0"; exit 64; }
+[ ${#tasks[@]} -eq 0 ] && { sed -n '2,16p' "$0"; exit 64; }
 
 run_gradle "$name" . "${tasks[@]}"
