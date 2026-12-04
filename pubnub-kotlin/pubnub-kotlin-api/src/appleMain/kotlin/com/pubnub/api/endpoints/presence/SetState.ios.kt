@@ -1,6 +1,5 @@
 package com.pubnub.api.endpoints.presence
 
-import cocoapods.PubNubSwift.KMPAnyJSON
 import cocoapods.PubNubSwift.KMPPubNub
 import cocoapods.PubNubSwift.setPresenceStateWithChannels
 import com.pubnub.api.JsonElementImpl
@@ -10,6 +9,7 @@ import com.pubnub.api.v2.callbacks.Result
 import com.pubnub.kmp.PNFuture
 import com.pubnub.kmp.onFailureHandler
 import com.pubnub.kmp.onSuccessHandler
+import com.pubnub.kmp.stateArg
 import kotlinx.cinterop.ExperimentalForeignApi
 
 /**
@@ -28,7 +28,7 @@ class SetStateImpl(
         pubnub.setPresenceStateWithChannels(
             channels = channels,
             channelGroups = channelGroups,
-            state = KMPAnyJSON(state),
+            state = stateArg(state),
             onSuccess = callback.onSuccessHandler { PNSetStateResult(state = JsonElementImpl(it)) },
             onFailure = callback.onFailureHandler()
         )

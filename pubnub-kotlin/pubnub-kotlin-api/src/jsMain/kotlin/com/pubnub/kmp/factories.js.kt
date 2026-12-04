@@ -219,9 +219,7 @@ actual fun createEventListener(
                 )
             )
         }
-        override val dataSync = { event: PubNubJs.DataSyncEvent ->
-            onDataSync(pubnub, event.toDataSyncEventResult())
-        }
+        override val dataSync = dataSyncEventHandler { onDataSync(pubnub, it) }
     }
     return listener
 }
