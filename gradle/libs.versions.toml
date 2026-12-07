@@ -13,7 +13,7 @@ dokka = "2.1.0"
 kotlinx_datetime = "0.7.1"
 kotlinx_coroutines = "1.10.2"
 pubnub_js = "14.1.0"
-pubnub_swift = "11.2.0"
+pubnub_swift = "11.2.1"
 # static analysis
 detekt = "1.23.8"
 spotbugs_gradlePlugin = "6.5.13"

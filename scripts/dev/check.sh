@@ -8,7 +8,7 @@
 #   scripts/dev/check.sh compile                      # main + test sources, all modules
 #   scripts/dev/check.sh unit                         # all unit tests
 #   scripts/dev/check.sh unit <module> [--tests X]    # e.g. :pubnub-kotlin:pubnub-kotlin-impl --tests "com.pubnub.foo.BarTest"
-#   scripts/dev/check.sh unit-ios [<module>] [--tests X]   # iosSimulatorArm64Test (macOS + Xcode + CocoaPods; may need: pod repo update)
+#   scripts/dev/check.sh unit-ios [<module>] [--tests X]   # iosSimulatorArm64Test (macOS + Xcode + CocoaPods; PubNubSwift is fetched from Git)
 #   scripts/dev/check.sh unit-js|unit-jvm [<module>] [--tests X]   # KMP jsTest / jvmTest (pass --tests: commonTest has live-network classes)
 #   scripts/dev/check.sh yarn-lock                    # kotlinUpgradeYarnLock (WRITES kotlin-js-store/yarn.lock)
 #   scripts/dev/check.sh format                      # ktlintFormat (WRITES files; run on request only)

@@ -39,7 +39,7 @@ The CI workflow symlinks `sdk-specifications` into `pubnub-kotlin/pubnub-kotlin-
 
 ### Multiplatform targets
 
-KMP targets are gated by `gradle.properties` flags (`ENABLE_TARGET_JS`, `ENABLE_TARGET_IOS_OTHER`, `ENABLE_TARGET_IOS_SIMULATOR_ARM64`, `ENABLE_TARGET_IOS_ALL`). The default profile in this repo enables JVM + JS + iOS simulator (arm64). The iOS targets pull `PubNubSwift` via CocoaPods (`pod repo update` may be needed before a clean build). To build against a local Swift SDK checkout, clone it outside this repo and set `SWIFT_PATH` in `gradle.properties` to that path instead of the published version. There is no Swift checkout inside this repo; do not treat any local Swift clone as an up-to-date reference for Swift SDK behavior unless the user points to it.
+KMP targets are gated by `gradle.properties` flags (`ENABLE_TARGET_JS`, `ENABLE_TARGET_IOS_OTHER`, `ENABLE_TARGET_IOS_SIMULATOR_ARM64`, `ENABLE_TARGET_IOS_ALL`). The default profile in this repo enables JVM + JS + iOS simulator (arm64). The iOS targets pull `PubNubSwift` via CocoaPods straight from the `pubnub/swift` Git repository at the tag matching `pubnub_swift` in `gradle/libs.versions.toml` (CocoaPods trunk has been read-only since 2026-12-02, so the trunk spec repo is not used). To build against a local Swift SDK checkout, clone it outside this repo and set `SWIFT_PATH` in `gradle.properties` to that path instead of the published version. There is no Swift checkout inside this repo; do not treat any local Swift clone as an up-to-date reference for Swift SDK behavior unless the user points to it.
 
 ## Working rules
 

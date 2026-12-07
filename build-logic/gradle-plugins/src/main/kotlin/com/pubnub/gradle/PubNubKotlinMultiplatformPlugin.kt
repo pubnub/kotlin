@@ -12,10 +12,12 @@ import org.gradle.kotlin.dsl.withType
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.KotlinMultiplatformPluginWrapper
 import org.jetbrains.kotlin.gradle.plugin.cocoapods.CocoapodsExtension
+import org.jetbrains.kotlin.gradle.plugin.cocoapods.CocoapodsExtension.CocoapodsDependency.PodLocation
 import org.jetbrains.kotlin.gradle.plugin.cocoapods.KotlinCocoapodsPlugin
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
 import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnLockMismatchReport
 import org.jetbrains.kotlin.gradle.targets.js.yarn.yarn
+import java.net.URI
 
 class PubNubKotlinMultiplatformPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -40,14 +42,19 @@ class PubNubKotlinMultiplatformPlugin : Plugin<Project> {
 
                         pod("PubNubSwift") {
                             val swiftPath = project.findProperty("SWIFT_PATH") as? String
-                            if (swiftPath != null) {
-                                source = path(rootProject.file(swiftPath))
+                            // CocoaPods trunk is read-only since 2026-12-02, so the podspec is
+                            // resolved straight from the Swift SDK repository at the release tag
+                            source = if (swiftPath != null) {
+                                path(rootProject.file(swiftPath))
                             } else {
-                                version = project.rootProject
-                                    .extensions
-                                    .getByType(VersionCatalogsExtension::class.java)
-                                    .named("libs")
-                                    .findVersion("pubnub.swift").get().requiredVersion
+                                PodLocation.Git(
+                                    url = URI("https://github.com/pubnub/swift.git"),
+                                    tag = project.rootProject
+                                        .extensions
+                                        .getByType(VersionCatalogsExtension::class.java)
+                                        .named("libs")
+                                        .findVersion("pubnub.swift").get().requiredVersion,
+                                )
                             }
                             moduleName = "PubNubSDK"
                             extraOpts += listOf("-compiler-option", "-fmodules")
