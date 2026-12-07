@@ -59,6 +59,9 @@ actual fun createPubNub(config: PNConfiguration): PubNub {
     return PubNubImpl(config)
 }
 
+/** Process-wide: an undecodable DataSync event is logged once per (type, event) key, then dropped silently. */
+internal val dataSyncDropLog = DataSyncDropLog()
+
 @OptIn(ExperimentalForeignApi::class)
 actual fun createEventListener(
     pubnub: PubNub,
@@ -78,7 +81,7 @@ actual fun createEventListener(
             onMessageAction = { onMessageAction(pubnub, createMessageActionResult(it)) },
             onAppContext = { value -> createObjectEvent(value)?.let { res -> onObjects(pubnub, res) } },
             onFile = { onFile(pubnub, createFileEventResult(it)) },
-            onDataSync = null
+            onDataSync = { value -> createDataSyncEvent(value, dataSyncDropLog)?.let { res -> onDataSync(pubnub, res) } }
         ),
         onMessage = onMessage,
         onPresence = onPresence,

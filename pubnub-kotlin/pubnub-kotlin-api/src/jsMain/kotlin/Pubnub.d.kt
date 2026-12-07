@@ -1,8 +1,12 @@
+// Names mirror the npm `pubnub` JS API and must not be renamed.
 @file:Suppress(
     "INTERFACE_WITH_SUPERCLASS",
     "OVERRIDING_FINAL_MEMBER",
     "RETURN_TYPE_MISMATCH_ON_OVERRIDE",
-    "CONFLICTING_OVERLOADS"
+    "CONFLICTING_OVERLOADS",
+    "ktlint:standard:property-naming",
+    "ktlint:standard:class-naming",
+    "ktlint:standard:comment-wrapping",
 )
 
 import PubNub.GetAllMetadataParameters
@@ -60,6 +64,73 @@ external interface PagedObjectsResponse<DataType> : ObjectsResponse<Array<DataTy
     var prev: String?
     var next: String?
     var totalCount: Number?
+}
+
+/**
+ * `pubnub.dataSync` from npm `pubnub` 14.1.0 (`src/core/pubnub-data-sync.ts`). Parameter objects are built by
+ * `com.pubnub.api.datasync.DataSyncJsParams` (fields assigned only when non-null) and responses are read as
+ * `dynamic` by `DataSyncJsResults`; both mirror `src/core/types/api/data-sync.ts`.
+ */
+external interface DataSyncFunctions {
+    fun createEntity(params: dynamic): Promise<dynamic>
+
+    fun getEntity(params: dynamic): Promise<dynamic>
+
+    fun getEntities(params: dynamic): Promise<dynamic>
+
+    fun setEntity(params: dynamic): Promise<dynamic>
+
+    fun updateEntity(params: dynamic): Promise<dynamic>
+
+    fun removeEntity(params: dynamic): Promise<dynamic>
+
+    fun createUser(params: dynamic): Promise<dynamic>
+
+    fun getUser(params: dynamic): Promise<dynamic>
+
+    fun getUsers(params: dynamic): Promise<dynamic>
+
+    fun setUser(params: dynamic): Promise<dynamic>
+
+    fun updateUser(params: dynamic): Promise<dynamic>
+
+    fun removeUser(params: dynamic): Promise<dynamic>
+
+    fun createChannel(params: dynamic): Promise<dynamic>
+
+    fun getChannel(params: dynamic): Promise<dynamic>
+
+    fun getChannels(params: dynamic): Promise<dynamic>
+
+    fun setChannel(params: dynamic): Promise<dynamic>
+
+    fun updateChannel(params: dynamic): Promise<dynamic>
+
+    fun removeChannel(params: dynamic): Promise<dynamic>
+
+    fun createMembership(params: dynamic): Promise<dynamic>
+
+    fun getMembership(params: dynamic): Promise<dynamic>
+
+    fun getMemberships(params: dynamic): Promise<dynamic>
+
+    fun setMembership(params: dynamic): Promise<dynamic>
+
+    fun updateMembership(params: dynamic): Promise<dynamic>
+
+    fun removeMembership(params: dynamic): Promise<dynamic>
+
+    fun createRelationship(params: dynamic): Promise<dynamic>
+
+    fun getRelationship(params: dynamic): Promise<dynamic>
+
+    fun getRelationships(params: dynamic): Promise<dynamic>
+
+    fun setRelationship(params: dynamic): Promise<dynamic>
+
+    fun updateRelationship(params: dynamic): Promise<dynamic>
+
+    fun removeRelationship(params: dynamic): Promise<dynamic>
 }
 
 external interface ObjectsFunctions {
@@ -277,6 +348,8 @@ open external class PubNub(config: Any /* UUID | UserId */) {
 
     open var objects: ObjectsFunctions
 
+    open val dataSync: DataSyncFunctions
+
     open fun addMessageAction(params: AddMessageActionParameters, callback: Callback<AddMessageActionResult>)
 
     open fun addMessageAction(params: AddMessageActionParameters): Promise<AddMessageActionResult>
@@ -293,27 +366,27 @@ open external class PubNub(config: Any /* UUID | UserId */) {
         data: String,
         customCipherKey: String = definedExternally,
         options: CryptoParameters = definedExternally
-    ): String
+    ): Promise<String>
 
     open fun decrypt(
         data: String?,
         customCipherKey: String = definedExternally,
         options: CryptoParameters = definedExternally
-    ): Any
+    ): Promise<Any?>
 
-    open fun decrypt(data: String?): Any
+    open fun decrypt(data: String?): Promise<Any?>
 
-    open fun decrypt(data: String?, customCipherKey: String = definedExternally): Any
+    open fun decrypt(data: String?, customCipherKey: String = definedExternally): Promise<Any?>
 
     open fun decrypt(
         data: Any?,
         customCipherKey: String = definedExternally,
         options: CryptoParameters = definedExternally
-    ): Any
+    ): Promise<Any?>
 
-    open fun decrypt(data: Any?): Any
+    open fun decrypt(data: Any?): Promise<Any?>
 
-    open fun decrypt(data: Any?, customCipherKey: String = definedExternally): Any
+    open fun decrypt(data: Any?, customCipherKey: String = definedExternally): Promise<Any?>
 
     open fun time(): Promise<FetchTimeResponse>
 
@@ -1408,13 +1481,13 @@ open external class PubNub(config: Any /* UUID | UserId */) {
         open var defaultCryptor: dynamic // Cryptor | LegacyCryptor<PubNubFileType>
         open var cryptors: Array<dynamic /* Cryptor | LegacyCryptor<PubNubFileType> */>
 
-        open fun encrypt(data: ArrayBuffer): ArrayBuffer
+        open fun encrypt(data: ArrayBuffer): Promise<dynamic> // Promise<ArrayBuffer | String>
 
-        open fun encrypt(data: String): ArrayBuffer
+        open fun encrypt(data: String): Promise<dynamic> // Promise<ArrayBuffer | String>
 
-        open fun decrypt(data: ArrayBuffer): dynamic // ArrayBuffer | String
+        open fun decrypt(data: ArrayBuffer): Promise<dynamic> // Promise<ArrayBuffer | Payload | null>
 
-        open fun decrypt(data: String): dynamic // ArrayBuffer | String
+        open fun decrypt(data: String): Promise<dynamic> // Promise<ArrayBuffer | Payload | null>
 
         open fun encryptFile(file: PubNubFileType, fd: PubNubFileType): Promise<PubNubFileType>
 

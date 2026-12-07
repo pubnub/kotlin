@@ -39,7 +39,7 @@ The CI workflow symlinks `sdk-specifications` into `pubnub-kotlin/pubnub-kotlin-
 
 ### Multiplatform targets
 
-KMP targets are gated by `gradle.properties` flags (`ENABLE_TARGET_JS`, `ENABLE_TARGET_IOS_OTHER`, `ENABLE_TARGET_IOS_SIMULATOR_ARM64`, `ENABLE_TARGET_IOS_ALL`). The default profile in this repo enables JVM + JS + iOS simulator (arm64). The iOS targets pull `PubNubSwift` via CocoaPods (`pod repo update` may be needed before a clean build). To build against a local Swift SDK checkout, clone it outside this repo and set `SWIFT_PATH` in `gradle.properties` to that path instead of the published version. There is no Swift checkout inside this repo; do not treat any local Swift clone as an up-to-date reference for Swift SDK behavior unless the user points to it.
+KMP targets are gated by `gradle.properties` flags (`ENABLE_TARGET_JS`, `ENABLE_TARGET_IOS_OTHER`, `ENABLE_TARGET_IOS_SIMULATOR_ARM64`, `ENABLE_TARGET_IOS_ALL`). The default profile in this repo enables JVM + JS + iOS simulator (arm64). The iOS targets pull `PubNubSwift` via CocoaPods straight from the `pubnub/swift` Git repository at the tag matching `pubnub_swift` in `gradle/libs.versions.toml` (CocoaPods trunk has been read-only since 2026-12-02, so the trunk spec repo is not used). To build against a local Swift SDK checkout, clone it outside this repo and set `SWIFT_PATH` in `gradle.properties` to that path instead of the published version. There is no Swift checkout inside this repo; do not treat any local Swift clone as an up-to-date reference for Swift SDK behavior unless the user points to it.
 
 ## Working rules
 
@@ -52,6 +52,8 @@ KMP targets are gated by `gradle.properties` flags (`ENABLE_TARGET_JS`, `ENABLE_
   - **When asked to commit:** `git add` every file going into the commit by explicit path, including new files registered earlier, since they may have changed (`AM`) or been added with `-N`. Don't rely on `git commit -am`: it silently skips untracked files and stages nothing new. Re-check `git status` before committing.
 - **Builds, tests and linters go through `scripts/dev/`, never raw `./gradlew`** (in Claude Code a `PreToolUse` hook in `.claude/settings.json` blocks it). The wrappers print one `PASS`/`FAIL` line plus the first failing tests/errors and write the full output to `build/agent-logs/`; read that log only if the summary is not enough.
   - `scripts/dev/check.sh lint | static | compile | unit [module] [--tests X]` — `lint`, `static`, `compile` can be combined in one run (`check.sh static compile`). `static` = ktlint + detekt + Checkstyle + SpotBugs, same as CI.
+  - `scripts/dev/check.sh unit-ios [module] [--tests X]` — iOS simulator tests (`iosSimulatorArm64Test`; macOS + Xcode + CocoaPods only). A local tool; CI runs them inside `check`.
+  - `scripts/dev/check.sh unit-js | unit-jvm [module] [--tests X]` — KMP `jsTest` / `jvmTest` (the KMP modules have no `test` task). Always pass `--tests`: `commonTest/.../integration/*` hits the live network. `check.sh yarn-lock` regenerates `kotlin-js-store/yarn.lock` after an npm bump (writes the file).
   - Before reporting Kotlin changes as done, run `scripts/dev/check.sh lint`.
   - Integration tests are **opt-in** (real PubNub, need credentials, see "Test credentials"): `scripts/dev/integration-kotlin.sh`, `integration-gson.sh`, or `integration-both.sh`. Run them only when the user asks; when shared `pubnub-kotlin-impl` internals changed, recommend both suites.
   - `check.sh format` rewrites files; run it only on request.
@@ -103,3 +105,4 @@ The `*-api` and `*-core-api` modules are consumed by external customers. When ch
 - Default values on public properties / Builder setters / companion-object constants (timeouts, retry bounds, concurrency caps) are part of the behavior contract — flag changes in PRs.
 - Adding/removing/reordering entries in public enums or sealed-class hierarchies is a source-compat break for users with exhaustive `when`.
 - KMP `expect` declarations require matching `actual` on every enabled target.
+- The public Kotlin SDK is JVM-only; the KMP targets (JS, Apple) are internal, consumed only by the Kotlin Chat SDK. Public KDoc and the public changelog describe JVM behavior only. Document JS/Apple differences in KDoc on the internal `jsMain`/`appleMain` implementations (e.g. `DataSyncImpl.js.kt`, `DataSyncImpl.ios.kt`) and in internal release notes.

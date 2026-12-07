@@ -33,6 +33,7 @@ Match each file against the globs below. A file may match more than one rule —
 - Changes to default parameter values are public-API changes even when signatures compile.
 - KDoc must reflect new/changed behavior in the same diff.
 - Every `expect` declaration has matching `actual` on every enabled target (JVM + JS + iOS simulator arm64 by default; see `gradle.properties` `ENABLE_TARGET_*`).
+- **appleMain, Kotlin → Swift values:** every Kotlin `Any`/`Any?` handed to Swift (a `KMPPubNub` call argument such as `message`, `meta`, `state` or `custom`, or any `KMPAnyJSON(...)`) must go through `appleBridgeBooleans`, via the arg builders in `kmp/appleBridgeBooleans.ios.kt` (`publishArgs`, `messageArg`, `customArg`, `stateArg`). DataSync values go through `toAppleJson` instead. Flag a raw hand-off: with PubNubSwift ≥ 11.2.1 the JSON type of a Kotlin `Boolean` would otherwise depend on Kotlin/Native bridging it to the CFBoolean singleton (true today, not a contract).
 
 ### `pubnub-kotlin/pubnub-kotlin-impl/**` — shared JVM implementation
 
