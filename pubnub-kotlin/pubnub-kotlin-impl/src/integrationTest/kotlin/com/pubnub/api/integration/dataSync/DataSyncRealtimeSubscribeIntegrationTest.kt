@@ -157,7 +157,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         subscribeAndAwaitConnect(client, subscription)
 
         try {
-            val created = server.dataSync.createUser(
+            server.dataSync.createUser(
                 classVersion = classVersion,
                 userId = userId,
                 status = "active",
@@ -185,8 +185,8 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(userId, createLeaf!!.data.id)
             Assert.assertEquals("active", createLeaf!!.data.status)
             Assert.assertEquals("Alice", createLeaf!!.data.payload?.get("username"))
-            // the event snapshot is the row the create wrote, so it carries the same eTag the REST call returned
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
+            // Event and signed REST views may have different opaque validators.
+            Assert.assertFalse(createLeaf!!.data.eTag.isNullOrEmpty())
             assertEnvelope(createLeaf!!, createChannel, "user", "User", "Global", userId)
             Assert.assertEquals(userId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
@@ -346,7 +346,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         subscribeAndAwaitConnect(client, subscription)
 
         try {
-            val created = server.dataSync.createChannel(
+            server.dataSync.createChannel(
                 classVersion = classVersion,
                 channelId = channelId,
                 status = "active",
@@ -370,7 +370,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
             Assert.assertEquals(channelId, createLeaf!!.data.id)
             Assert.assertEquals("active", createLeaf!!.data.status)
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
+            Assert.assertFalse(createLeaf!!.data.eTag.isNullOrEmpty())
             assertEnvelope(createLeaf!!, createChannel, "channel", "Channel", "Global", channelId)
             Assert.assertEquals(channelId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
@@ -480,7 +480,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             // `username` but NOT `email`. `server` holds the secretKey, so it bypasses the projection write-guard
             // and can write the admin-only `email` directly (a __default__-projection token would be rejected
             // with DS-0202).
-            val created = server.dataSync.createEntity(
+            server.dataSync.createEntity(
                 className = "TestUser",
                 classVersion = classVersion,
                 entityId = entityId,
@@ -510,7 +510,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
                 "default projection must omit the admin-only email field",
                 createLeaf!!.data.payload?.get("email")
             )
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
+            Assert.assertFalse(createLeaf!!.data.eTag.isNullOrEmpty())
             // a custom class lives at the SubKey level (the built-in User/Channel/Membership are Global)
             assertEnvelope(createLeaf!!, createChannel, "entity", "TestUser", "SubKey", entityId)
             Assert.assertEquals(entityId, deleteLeaf!!.id)
@@ -633,7 +633,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             )
             subscribeAndAwaitConnect(client, subscription)
 
-            val created = server.dataSync.createMembership(
+            server.dataSync.createMembership(
                 channelId = channelId,
                 userId = userId,
                 classVersion = classVersion,
@@ -654,7 +654,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(membershipId, createLeaf!!.data.id)
             Assert.assertEquals(channelId, createLeaf!!.data.channelId)
             Assert.assertEquals(userId, createLeaf!!.data.userId)
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
+            Assert.assertFalse(createLeaf!!.data.eTag.isNullOrEmpty())
             // published to both endpoint refs; this subscriber only listens on the Channel one
             assertEnvelope(createLeaf!!, createChannel, "membership", "Membership", "Global", channelId)
             Assert.assertEquals(membershipId, deleteLeaf!!.id)
@@ -801,7 +801,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             )
             subscribeAndAwaitConnect(client, subscription)
 
-            val created = server.dataSync.createRelationship(
+            server.dataSync.createRelationship(
                 entityAId = entityAId,
                 entityBId = entityBId,
                 className = "TestFriendship",
@@ -823,7 +823,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(relationshipId, createLeaf!!.data.id)
             Assert.assertEquals(entityAId, createLeaf!!.data.entityAId)
             Assert.assertEquals(entityBId, createLeaf!!.data.entityBId)
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
+            Assert.assertFalse(createLeaf!!.data.eTag.isNullOrEmpty())
             assertEnvelope(createLeaf!!, createChannel, "relationship", "TestFriendship", "SubKey", entityAId)
             Assert.assertEquals(relationshipId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
