@@ -1,5 +1,6 @@
 package com.pubnub.api.endpoints.objects.uuid
 
+import cocoapods.PubNubSwift.KMPAnyJSON
 import cocoapods.PubNubSwift.KMPPubNub
 import cocoapods.PubNubSwift.KMPUserIncludeFields
 import cocoapods.PubNubSwift.setUserMetadataWithMetadataId
@@ -9,7 +10,6 @@ import com.pubnub.api.v2.callbacks.Result
 import com.pubnub.kmp.CustomObject
 import com.pubnub.kmp.PNFuture
 import com.pubnub.kmp.createPNUUIDMetadata
-import com.pubnub.kmp.customArg
 import com.pubnub.kmp.onFailureHandler
 import com.pubnub.kmp.onSuccessHandler
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -40,7 +40,7 @@ class SetUUIDMetadataImpl(
             externalId = externalId,
             profileUrl = profileUrl,
             email = email,
-            custom = customArg(custom),
+            custom = KMPAnyJSON(custom),
             include = KMPUserIncludeFields(
                 includeCustom = includeCustom,
                 includeType = true,

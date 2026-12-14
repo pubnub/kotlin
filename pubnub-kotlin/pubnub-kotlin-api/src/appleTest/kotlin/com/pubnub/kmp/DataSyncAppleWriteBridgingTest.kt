@@ -52,20 +52,8 @@ class DataSyncAppleWriteBridgingTest {
         assertSame(cfBoolean(false), dictionary.objectForKey("f"))
     }
 
-    /**
-     * Probe, not a contract: what K/N hands to ObjC for a boxed Kotlin Boolean. Observed with Kotlin/Native here: the
-     * CFBoolean singleton (K/N bridges `Boolean` via `+[NSNumber numberWithBool:]`), both as a direct `id` argument and
-     * inside a Kotlin `Map` read by Swift. The explicit [cfBoolean] conversion stays as a guarantee that does not
-     * depend on that runtime detail.
-     */
     @Test
-    fun kotlinBooleanBridgingIsReported() {
-        val direct = NSMutableArray().apply { addObject(true) }.objectAtIndex(0u)
-        val viaMap = KMPAnyJSON(mapOf("b" to true)).asMap()?.get("b")
-        println(
-            "K/N Boolean → ObjC: direct isCFBoolean=${(direct as? NSNumber)?.let(::isCFBoolean)}, " +
-                "via Kotlin Map + KMPAnyJSON isCFBoolean=${(viaMap as? NSNumber)?.let(::isCFBoolean)}"
-        )
+    fun isCFBooleanMatchesOnlyTheSingletons() {
         assertTrue(isCFBoolean(cfBoolean(true)))
         assertFalse(isCFBoolean(NSNumber(longLong = 1L)))
     }

@@ -8,7 +8,6 @@ import com.pubnub.api.v2.callbacks.Result
 import com.pubnub.kmp.PNFuture
 import com.pubnub.kmp.onFailureHandler
 import com.pubnub.kmp.onSuccessHandler
-import com.pubnub.kmp.publishArgs
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSNumber
 
@@ -29,11 +28,10 @@ class PublishImpl(
     private val customMessageType: String?
 ) : Publish {
     override fun async(callback: Consumer<Result<PNPublishResult>>) {
-        val args = publishArgs(message, meta)
         pubnub.publishWithChannel(
             channel = channel,
-            message = args.message,
-            meta = args.meta,
+            message = message,
+            meta = meta,
             shouldStore = shouldStore?.let { NSNumber(bool = it) },
             usePost = NSNumber(bool = usePost),
             ttl = ttl?.let { NSNumber(it) },

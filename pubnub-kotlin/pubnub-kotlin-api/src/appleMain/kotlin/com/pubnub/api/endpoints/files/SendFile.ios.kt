@@ -18,7 +18,6 @@ import com.pubnub.kmp.StreamUploadContent
 import com.pubnub.kmp.Uploadable
 import com.pubnub.kmp.onFailureHandler
 import com.pubnub.kmp.onSuccessHandler2
-import com.pubnub.kmp.publishArgs
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSNumber
 
@@ -41,13 +40,12 @@ class SendFileImpl(
 ) : SendFile {
     override fun async(callback: Consumer<Result<PNFileUploadResult>>) {
         mapContent(inputStream)?.let { content ->
-            val args = publishArgs(message, meta)
             pubnub.sendFileWithChannel(
                 channel = channel,
                 fileName = fileName,
-                message = args.message,
+                message = message,
                 content = content,
-                meta = args.meta,
+                meta = meta,
                 ttl = ttl?.let { NSNumber(it) },
                 shouldStore = shouldStore?.let { NSNumber(it) },
                 customMessageType = customMessageType,

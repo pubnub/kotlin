@@ -1,5 +1,6 @@
 package com.pubnub.api.endpoints.objects.channel
 
+import cocoapods.PubNubSwift.KMPAnyJSON
 import cocoapods.PubNubSwift.KMPChannelIncludeFields
 import cocoapods.PubNubSwift.KMPPubNub
 import cocoapods.PubNubSwift.setChannelMetadataWithMetadataId
@@ -9,7 +10,6 @@ import com.pubnub.api.v2.callbacks.Result
 import com.pubnub.kmp.CustomObject
 import com.pubnub.kmp.PNFuture
 import com.pubnub.kmp.createPNChannelMetadata
-import com.pubnub.kmp.customArg
 import com.pubnub.kmp.onFailureHandler
 import com.pubnub.kmp.onSuccessHandler
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -36,7 +36,7 @@ class SetChannelMetadataImpl(
             metadataId = metadataId,
             name = name,
             description = description,
-            custom = customArg(custom),
+            custom = KMPAnyJSON(custom),
             include = KMPChannelIncludeFields(
                 includeCustom = includeCustom,
                 includeType = true,
