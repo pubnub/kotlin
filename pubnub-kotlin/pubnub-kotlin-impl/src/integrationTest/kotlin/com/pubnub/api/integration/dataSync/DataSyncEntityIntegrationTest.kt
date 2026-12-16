@@ -18,10 +18,11 @@ import org.junit.Ignore
 import org.junit.Test
 
 /**
- * Integration tests for the DataSync entity API. They depend on a pre-provisioned `TestUser` entity class
- * existing on the keyset (there is no SDK method to create classes — see `scripts/datasync/create-classes.sh`).
+ * Integration tests for the DataSync entity API. They run on the dedicated DataSync keyset (`pamPubKeyDS` /
+ * `pamSubKeyDS` / `pamSecKeyDS`) and depend on a pre-provisioned `JvmTestUser` entity class existing on it (there
+ * is no SDK method to create classes — see `scripts/datasync/create-classes.sh`).
  *
- * `TestUser` (SubKey level, version 1) is defined as:
+ * `JvmTestUser` (SubKey level, version 1) is defined as:
  * ```
  * property     path                    valueKind  filtering  nullable  projections
  * username     /payload/username       string     full       false     __default__, admin
@@ -40,13 +41,16 @@ import org.junit.Test
  * - `signupDate` is `date`-kind → date-only `YYYY-MM-DD` literals (not RFC-3339 datetime).
  */
 class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
-    private val className = "TestUser"
+    override fun useDataSyncKeyset() = true
+
+    private val className = DataSyncTestClasses.USER
     private val classVersion = 1
-    private val entityId = "entity-" + CommonUtils.randomValue()
+    private val entityId = dsId("entity")
 
     /**
      * On-demand maintenance, not a test: wipes every entity of [className] on the keyset, so leftover rows from
-     * earlier runs (or a crashed suite) can't skew list/filter assertions. To run it, remove [org.junit.Ignore] and run just
+     * earlier runs (or a crashed suite) can't skew list/filter assertions. [className] is this repo's own `Jvm*`
+     * class, so rows of other SDKs sharing the keyset are never touched. To run it, remove [org.junit.Ignore] and run just
      * this method. Uses `server` (holds the secretKey), pages through `getEntities` and best-effort removes each id;
      * stops when a page is empty or nothing on it could be removed.
      */
@@ -143,7 +147,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
         val authorizedUUID = client.configuration.userId.value
 
         // create -> token scoped to `create` on this specific entity id.
-        // projection = "admin": the payload writes `email`, which TestUser declares in the `admin`
+        // projection = "admin": the payload writes `email`, which JvmTestUser declares in the `admin`
         // projection only. A default-projection token would be rejected (DS-0202) for writing a field
         // outside its projection, so the create grant must resolve this entity through `admin`.
         // Under a non-default projection the write guard rejects EVERY payload field not in the
@@ -234,8 +238,8 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
     @Test
     fun getEntitiesReturnsOnlyEntitiesTheTokenCanRead() {
         // Two entities created with `server` (has the secretKey, so no token needed).
-        val grantedEntityId = "entity-granted-" + CommonUtils.randomValue()
-        val ungrantedEntityId = "entity-ungranted-" + CommonUtils.randomValue()
+        val grantedEntityId = dsId("entity-granted")
+        val ungrantedEntityId = dsId("entity-ungranted")
 
         server.dataSync.createEntity(
             className = className,
@@ -520,7 +524,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun patchPayloadOperationsAreApplied() {
-        // `username` is non-nullable on TestUser, so it is only tested and copied, never moved or removed;
+        // `username` is non-nullable on JvmTestUser, so it is only tested and copied, never moved or removed;
         // the ops that drop a field act on the undeclared `hobby`/`custom`.
         server.dataSync.createEntity(
             className = className,
@@ -602,9 +606,9 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun getAllWithFilterSortLimitAndCursor() {
-        // The shared keyset only has a definition for the pre-provisioned `entityClass` (TestUser), so
+        // The shared keyset only has a definition for the pre-provisioned `entityClass` (JvmTestUser), so
         // seed within that class. filter/sort operate on the *payload properties* that the class marks
-        // as filterable (bare property names, not `payload.` paths and not system fields). TestUser
+        // as filterable (bare property names, not `payload.` paths and not system fields). JvmTestUser
         // declares `username` (filtering "full", so it supports LIKE) and `email` (filtering "simple").
         // Each row is tagged with a run-unique username so the assertions stay isolated from any other
         // entities on the keyset, and the usernames sort a < b < c for deterministic ordering.
@@ -613,9 +617,9 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
         val userB = "user-$run-b"
         val userC = "user-$run-c"
         val userPrefix = "user-$run-"
-        val idA = "entity-$run-a"
-        val idB = "entity-$run-b"
-        val idC = "entity-$run-c"
+        val idA = "${DS_ID_PREFIX}entity-$run-a"
+        val idB = "${DS_ID_PREFIX}entity-$run-b"
+        val idC = "${DS_ID_PREFIX}entity-$run-c"
 
         server.dataSync.createEntity(
             className = className,
@@ -718,7 +722,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
     @Test
     fun getEntityAppliesProjectionCarriedByTheToken() {
         // A projection is a named, filtered view of a class's fields, carried by the PAM token (not a read
-        // parameter). The `TestUser` class declares `email` as belonging to the `admin` projection ONLY, while
+        // parameter). The `JvmTestUser` class declares `email` as belonging to the `admin` projection ONLY, while
         // `username` (and `status`) belong to both `__default__` and `admin`. So the same entity read through an
         // `admin`-projected token exposes `email`, but read through the implicit `__default__` projection hides it.
         val payload = TestUserPayload(
@@ -771,7 +775,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
     fun createEntityUnderProjectionEnforcesWriteGuard() {
         // Negative counterpart to getEntityAppliesProjectionCarriedByTheToken (which covers the READ side) and
         // to the projected happy-path writes in createGetDeletePatchUpdateGetAllEntityWithServerGrantedToken.
-        // `TestUser` declares `email` in the `admin` projection ONLY. The server enforces a projection write-guard,
+        // `JvmTestUser` declares `email` in the `admin` projection ONLY. The server enforces a projection write-guard,
         // so which fields a write may carry is decided by the token's projection:
         //   - under `__default__` the guard is a denylist over declared props: a declared field NOT in
         //     `__default__` (here `email`) is rejected;
@@ -787,7 +791,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
         val authorizedUUID = client.configuration.userId.value
 
         // negative A: __default__-projected create writing the admin-only `email` -> 403 (DS-0202).
-        val defaultRejectedId = "entity-" + CommonUtils.randomValue()
+        val defaultRejectedId = dsId("entity")
         grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.entity(defaultRejectedId, create = true))
         try {
             client.dataSync.createEntity(
@@ -812,7 +816,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
         // Isolates a single variable: `username` is admin-declared (and non-nullable, so required) and `email`
         // is deliberately omitted, leaving `hobby` (uncontrolled) as the only field that can trip the guard.
         // A raw map payload is used so `email` can be left out entirely (TestUserPayload.email is non-null).
-        val adminRejectedId = "entity-" + CommonUtils.randomValue()
+        val adminRejectedId = dsId("entity")
         grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.entity(adminRejectedId, create = true, projection = "admin"))
         try {
             client.dataSync.createEntity(
@@ -835,7 +839,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
 
         // positive leg: admin-projected create carrying ONLY admin-declared fields (`username` + `email`,
         // no undeclared fields) -> succeeds, proving the guard rejects on projection membership, not blanket.
-        val acceptedId = "entity-" + CommonUtils.randomValue()
+        val acceptedId = dsId("entity")
         grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.entity(acceptedId, create = true, projection = "admin"))
         try {
             val createResult = client.dataSync.createEntity(
@@ -858,7 +862,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun getAllRangeFilterAndSortOnDateValueKind() {
-        // `TestUser.signupDate` is a `date`-valueKind property declared `filtering: "simple"` (Postgres,
+        // `JvmTestUser.signupDate` is a `date`-valueKind property declared `filtering: "simple"` (Postgres,
         // strongly consistent), so these reads resolve immediately after create — no await/poll needed.
         // This exercises the `date` value kind end-to-end: a range `filterFast` (>=) and a non-string sort,
         // as opposed to the string-only `username` coverage in getAllWithFilterSortLimitAndCursor.
@@ -867,9 +871,9 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
         // rejected with DS-0008 ("not of expected type 'date'").
         val run = CommonUtils.randomValue()
         val userPrefix = "user-$run-"
-        val idOld = "entity-$run-old"
-        val idMid = "entity-$run-mid"
-        val idNew = "entity-$run-new"
+        val idOld = "${DS_ID_PREFIX}entity-$run-old"
+        val idMid = "${DS_ID_PREFIX}entity-$run-mid"
+        val idNew = "${DS_ID_PREFIX}entity-$run-new"
         val dateOld = "2019-01-01"
         val dateMid = "2021-06-15"
         val dateNew = "2023-12-31"
@@ -900,7 +904,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
 
         try {
             // range filterFast -> signupDate >= cutoff keeps idMid and idNew, drops idOld.
-            // The username LIKE keeps this run isolated from any other TestUser rows on the shared keyset.
+            // The username LIKE keeps this run isolated from any other JvmTestUser rows on the keyset.
             val ranged = server.dataSync.getEntities(
                 className = className,
                 filterFast = "username LIKE \"$userPrefix*\" && signupDate >= \"$cutoff\"",
@@ -931,16 +935,16 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createEntityWithNoDeclaredPropertiesRoundTripsArbitraryPayload() {
-        // The `TestNode` class declares NO properties (and no projections) — unlike `TestUser`. This verifies
+        // The `JvmTestNode` class declares NO properties (and no projections) — unlike `JvmTestUser`. This verifies
         // that a class without declared properties still accepts arbitrary payload fields on createEntity and
         // returns them verbatim on get — i.e. undeclared fields are uncontrolled (stored as opaque JSON), not
         // rejected. They are simply not filterable/sortable. Driven through a PAM-token client (not the secretKey
-        // `server`) to prove the uncontrolled fields survive a token-authorized write: because `TestNode`
+        // `server`) to prove the uncontrolled fields survive a token-authorized write: because `JvmTestNode`
         // declares no projections, a default-projection grant is enough and the projection write-guard (DS-0202)
         // does not apply.
-        val nodeClass = "TestNode"
+        val nodeClass = DataSyncTestClasses.NODE
         val run = CommonUtils.randomValue()
-        val nodeId = "node-arbitrary-$run"
+        val nodeId = "${DS_ID_PREFIX}node-arbitrary-$run"
 
         val client = createAuthorizedClient()
         val authorizedUUID = client.configuration.userId.value
@@ -987,7 +991,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createEntityUnderDefaultProjectionRoundTripsUndeclaredPayloadFields() {
-        // Companion to createEntityWithNoDeclaredPropertiesRoundTripsArbitraryPayload, but on `TestUser` — a
+        // Companion to createEntityWithNoDeclaredPropertiesRoundTripsArbitraryPayload, but on `JvmTestUser` — a
         // class that DOES declare properties and projections. This verifies that under the implicit `__default__`
         // projection, undeclared fields (`hobby`, `custom`) pass through the write-guard freely (they are
         // uncontrolled — not class properties), alongside a declared `__default__` field (`username`).
@@ -999,7 +1003,7 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
         // the payload deliberately omits `email` so the write stays on `__default__`, where undeclared fields are
         // allowed. `username` is non-nullable, so it must be present (else DS-0650).
         val run = CommonUtils.randomValue()
-        val userId = "entity-default-proj-$run"
+        val userId = "${DS_ID_PREFIX}entity-default-proj-$run"
 
         val client = createAuthorizedClient()
         val authorizedUUID = client.configuration.userId.value
@@ -1122,14 +1126,14 @@ class DataSyncEntityIntegrationTest : BaseIntegrationTest() {
         Assert.assertTrue(createResult.status in setOf(0, 201))
 
         try {
-            // the stored entity is a TestUser; asserting another class on replace is a class change -> 400
+            // the stored entity is a JvmTestUser; asserting another class on replace is a class change -> 400
             assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
                 server.dataSync.setEntity(
                     entityId = entityId,
                     classVersion = classVersion,
                     status = "overwritten",
                     payload = TestUserPayload(username = "Carol", email = "carol@example.com"),
-                    className = "TestNode",
+                    className = DataSyncTestClasses.NODE,
                 ).sync()
             }
             val current = server.dataSync.getEntity(entityId).sync()

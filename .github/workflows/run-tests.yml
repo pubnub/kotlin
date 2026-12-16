@@ -49,6 +49,10 @@ jobs:
           SDK_PAM_SUB_KEY: ${{ secrets.SDK_PAM_SUB_KEY }}
           SDK_PAM_PUB_KEY: ${{ secrets.SDK_PAM_PUB_KEY }}
           SDK_PAM_SEC_KEY: ${{ secrets.SDK_PAM_SEC_KEY }}
+          # dedicated DataSync keyset (shared with other SDKs), used by the JS DataSyncTest suite
+          SDK_DS_SUB_KEY: ${{ secrets.SDK_DS_SUB_KEY }}
+          SDK_DS_PUB_KEY: ${{ secrets.SDK_DS_PUB_KEY }}
+          SDK_DS_SECRET_KEY: ${{ secrets.SDK_DS_SECRET_KEY }}
       - name: Expose test results
         uses: actions/upload-artifact@v4
         if: failure()

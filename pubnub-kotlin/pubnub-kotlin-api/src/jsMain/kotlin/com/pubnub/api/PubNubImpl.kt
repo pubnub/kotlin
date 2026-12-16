@@ -135,6 +135,9 @@ import com.pubnub.api.v2.subscriptions.SubscriptionOptions
 import com.pubnub.api.v2.subscriptions.SubscriptionSet
 import com.pubnub.internal.v2.entities.ChannelGroupImpl
 import com.pubnub.internal.v2.entities.ChannelImpl
+import com.pubnub.internal.v2.entities.DataSyncChannelNonJvm
+import com.pubnub.internal.v2.entities.DataSyncEntityNonJvm
+import com.pubnub.internal.v2.entities.DataSyncUserNonJvm
 import com.pubnub.internal.v2.subscriptions.SubscriptionSetImpl
 import com.pubnub.kmp.CustomObject
 import com.pubnub.kmp.JsMap
@@ -150,7 +153,7 @@ import PubNub as PubNubJs
 class PubNubImpl(val jsPubNub: PubNubJs) : PubNub {
     constructor(configuration: PNConfiguration) : this(PubNubJs(configuration.toJs()))
 
-    override val dataSync: com.pubnub.api.datasync.DataSync = com.pubnub.api.datasync.DataSyncImpl()
+    override val dataSync: com.pubnub.api.datasync.DataSync = com.pubnub.api.datasync.DataSyncImpl(jsPubNub)
 
     override val configuration: PNConfiguration
         get() = createPNConfiguration( // todo test this!
@@ -1250,14 +1253,11 @@ class PubNubImpl(val jsPubNub: PubNubJs) : PubNub {
         TODO("Not yet implemented")
     }
 
-    override fun dataSyncUser(id: String): DataSyncUser =
-        throw NotImplementedError("DataSync realtime subscribe is not implemented on the JS target")
+    override fun dataSyncUser(id: String): DataSyncUser = DataSyncUserNonJvm(this, id)
 
-    override fun dataSyncChannel(id: String): DataSyncChannel =
-        throw NotImplementedError("DataSync realtime subscribe is not implemented on the JS target")
+    override fun dataSyncChannel(id: String): DataSyncChannel = DataSyncChannelNonJvm(this, id)
 
-    override fun dataSyncEntity(id: String): DataSyncEntity =
-        throw NotImplementedError("DataSync realtime subscribe is not implemented on the JS target")
+    override fun dataSyncEntity(id: String): DataSyncEntity = DataSyncEntityNonJvm(this, id)
 
     override fun subscriptionSetOf(subscriptions: Set<Subscription>): SubscriptionSet {
         TODO("Not yet implemented")

@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.DS_ID_PREFIX;
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.dsId;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -33,17 +35,19 @@ import static org.junit.Assert.fail;
 
 /**
  * Java mirror of {@code DataSyncRelationshipIntegrationTest.kt} — integration coverage for the general
- * {@code /relationships} API. It relies on the same pre-seeded keyset preconditions:
+ * {@code /relationships} API. It runs against the dedicated DataSync keyset ({@code pamSubKeyDS} /
+ * {@code pamPubKeyDS} / {@code pamSecKeyDS}), which is shared with other SDKs, so every instance id it creates starts
+ * with {@link DataSyncTestClasses#DS_ID_PREFIX}. It relies on the same pre-seeded keyset preconditions:
  *
  * <ul>
- *   <li>Entity class {@code TestNode} (v1) — generic entity class used for both ends of every relationship.</li>
- *   <li>Relationship class {@code TestFriendship} (v1) — MANY_TO_MANY, entityAClass = entityBClass =
- *       {@code TestNode}; the happy-path / filtering / paging / PAM class.</li>
- *   <li>Relationship class {@code TestOwnership} (v1) — ONE_TO_ONE, entityAClass = entityBClass =
- *       {@code TestNode}; used only to make DS-0801 (cardinality) reachable.</li>
+ *   <li>Entity class {@code JvmTestNode} (v1) — generic entity class used for both ends of every relationship.</li>
+ *   <li>Relationship class {@code JvmTestFriendship} (v1) — MANY_TO_MANY, entityAClass = entityBClass =
+ *       {@code JvmTestNode}; the happy-path / filtering / paging / PAM class.</li>
+ *   <li>Relationship class {@code JvmTestOwnership} (v1) — ONE_TO_ONE, entityAClass = entityBClass =
+ *       {@code JvmTestNode}; used only to make DS-0801 (cardinality) reachable.</li>
  * </ul>
  *
- * {@code TestFriendship} additionally declares a {@code secret} property (path {@code /payload/secret}) in the
+ * {@code JvmTestFriendship} additionally declares a {@code secret} property (path {@code /payload/secret}) in the
  * {@code admin} projection ONLY. A {@code __default__}-projection read hides {@code secret}, and a
  * {@code __default__}-projection write of it is rejected by the server's projection write-guard (DS-0202, HTTP
  * 403); a write that includes {@code secret} must grant the relationship through {@code .projection("admin")}, and
@@ -56,9 +60,14 @@ import static org.junit.Assert.fail;
  */
 public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     private final static int classVersion = 1;
-    private final static String NODE_CLASS = "TestNode";
-    private final static String M2M_CLASS = "TestFriendship";
-    private final static String ONE_TO_ONE_CLASS = "TestOwnership";
+    private final static String NODE_CLASS = DataSyncTestClasses.NODE;
+    private final static String M2M_CLASS = DataSyncTestClasses.FRIENDSHIP;
+    private final static String ONE_TO_ONE_CLASS = DataSyncTestClasses.OWNERSHIP;
+
+    @Override
+    protected boolean useDataSyncKeyset() {
+        return true;
+    }
 
     @Override
     protected void onBefore() {
@@ -78,9 +87,9 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void createGetAndDeleteRelationship() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
@@ -122,7 +131,7 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
             // class: the conflict is the duplicate pair, not cardinality.
             try {
                 server.dataSync().createRelationship(entityAId, entityBId, M2M_CLASS, classVersion)
-                        .relationshipId("relationship-" + random())
+                        .relationshipId(dsId("relationship"))
                         .status("active")
                         .payload(payload)
                         .sync();
@@ -160,8 +169,8 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void createWithServerGeneratedId() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
@@ -184,9 +193,9 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void createGetAllPatchUpdateAndDeleteRelationship() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
@@ -260,9 +269,9 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void patchWithIfMatchAndStaleETagThrows412() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
@@ -307,11 +316,11 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
 
     @Test
     public void createWithWrongEntityClassThrowsDs0800() throws PubNubException {
-        // DS-0800: entity A's class must match the seeded class's declared entityAClass (TestNode). Point it at a
+        // DS-0800: entity A's class must match the seeded class's declared entityAClass (JvmTestNode). Point it at a
         // Channel (class `Channel`) -> the backend's checkEntityClass rejects it. Not relationship-only.
         final String run = random();
-        final String entityBId = "node-b-" + run;
-        final String wrongClassEntityId = "channel-wrongclass-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String wrongClassEntityId = DS_ID_PREFIX + "channel-wrongclass-" + run;
         createNode(entityBId);
         final Map<String, Object> chanPayload = new HashMap<>();
         chanPayload.put("name", "WrongClass");
@@ -336,14 +345,14 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
 
     @Test
     public void createSecondOneToOneOnSameEntityThrowsDs0801() throws PubNubException {
-        // DS-0801 (cardinality): TestOwnership is ONE_TO_ONE, so entity A may take part in at most one such
+        // DS-0801 (cardinality): JvmTestOwnership is ONE_TO_ONE, so entity A may take part in at most one such
         // relationship. A second ONE_TO_ONE on the same entity A must be rejected (409). Effectively
         // relationship-only: /memberships (MANY_TO_MANY) skips the cardinality check.
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String otherBId = "node-b2-" + run;
-        final String firstId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String otherBId = DS_ID_PREFIX + "node-b2-" + run;
+        final String firstId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
         createNode(otherBId);
@@ -354,7 +363,7 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
 
         try {
             server.dataSync().createRelationship(entityAId, otherBId, ONE_TO_ONE_CLASS, classVersion)
-                    .relationshipId("relationship-" + random())
+                    .relationshipId(dsId("relationship"))
                     .sync();
             fail("Expected DS-0801 (409) for a second ONE_TO_ONE relationship on the same entity A");
         } catch (PubNubException e) {
@@ -374,18 +383,18 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
         // Built-in fields (id, createdAt, updatedAt, status) are always filterable and sortable. Seed three
         // relationships on the same entity A (distinct entity B) tagged with statuses a < b < c.
         final String run = random();
-        final String entityAId = "node-a-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
         createNode(entityAId);
 
         final String statusA = "st-" + run + "-a";
         final String statusB = "st-" + run + "-b";
         final String statusC = "st-" + run + "-c";
-        final String idA = "relationship-" + run + "-a";
-        final String idB = "relationship-" + run + "-b";
-        final String idC = "relationship-" + run + "-c";
-        final String bA = "node-" + run + "-a";
-        final String bB = "node-" + run + "-b";
-        final String bC = "node-" + run + "-c";
+        final String idA = DS_ID_PREFIX + "relationship-" + run + "-a";
+        final String idB = DS_ID_PREFIX + "relationship-" + run + "-b";
+        final String idC = DS_ID_PREFIX + "relationship-" + run + "-c";
+        final String bA = DS_ID_PREFIX + "node-" + run + "-a";
+        final String bB = DS_ID_PREFIX + "node-" + run + "-b";
+        final String bC = DS_ID_PREFIX + "node-" + run + "-c";
 
         createNode(bA);
         createNode(bB);
@@ -462,9 +471,9 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void createGetPatchSetAndDeleteWithServerGrantedToken() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
@@ -542,9 +551,9 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void relationshipRejectsAWrongResourceTypeGrant() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
@@ -576,16 +585,16 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A projection is a named, filtered view of a class's fields, carried by the PAM token (not a read parameter).
-     * {@code TestFriendship} declares {@code secret} in the {@code admin} projection ONLY, so an {@code admin}-projected
+     * {@code JvmTestFriendship} declares {@code secret} in the {@code admin} projection ONLY, so an {@code admin}-projected
      * read exposes it while the implicit {@code __default__} read hides it (the built-in {@code status} stays visible).
      * Mirrors {@code DataSyncEntityIntegrationTest#getEntityAppliesProjectionCarriedByTheToken}.
      */
     @Test
     public void getRelationshipAppliesProjectionCarriedByTheToken() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
@@ -628,7 +637,7 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The server enforces a projection write-guard on create: a token whose projection does not permit a field
-     * cannot write it. {@code TestFriendship} declares {@code secret} in {@code admin} only, so a
+     * cannot write it. {@code JvmTestFriendship} declares {@code secret} in {@code admin} only, so a
      * {@code __default__}-projected create of a payload containing {@code secret} is rejected with DS-0202 (HTTP
      * 403), while an {@code admin}-projected create succeeds. Under a non-default projection the payload may contain
      * only admin-projected fields, so the admin payload carries {@code secret} alone. Asserted as a positive/negative
@@ -637,16 +646,16 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void createRelationshipUnderNonDefaultProjectionEnforcesWriteGuard() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
         final com.pubnub.api.java.PubNub client = getAuthorizedClient();
         final String authorizedUUID = client.getConfiguration().getUserId().getValue();
 
-        final String rejectedId = "relationship-rej-" + run;
-        final String acceptedId = "relationship-acc-" + run;
+        final String rejectedId = DS_ID_PREFIX + "relationship-rej-" + run;
+        final String acceptedId = DS_ID_PREFIX + "relationship-acc-" + run;
 
         final Map<String, Object> secretPayload = new HashMap<>();
         secretPayload.put("secret", "top-secret");
@@ -688,9 +697,9 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void setCreatesAnAbsentRelationshipWith201ThenReplacesWith200() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
@@ -737,9 +746,9 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void setWithWildcardIfMatchOnAbsentRelationshipThrows412AndCreatesNothing() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
 
@@ -774,9 +783,9 @@ public class DataSyncRelationshipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void setWithMismatchedIdentityOnExistingRelationshipThrows400() throws PubNubException {
         final String run = random();
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         createNode(entityAId);
         createNode(entityBId);
 

@@ -151,6 +151,9 @@ import com.pubnub.internal.entities.ChannelMetadataImpl
 import com.pubnub.internal.entities.UserMetadataImpl
 import com.pubnub.internal.subscription.SubscriptionImpl
 import com.pubnub.internal.subscription.SubscriptionSetImpl
+import com.pubnub.internal.v2.entities.DataSyncChannelNonJvm
+import com.pubnub.internal.v2.entities.DataSyncEntityNonJvm
+import com.pubnub.internal.v2.entities.DataSyncUserNonJvm
 import com.pubnub.kmp.CustomObject
 import com.pubnub.kmp.Uploadable
 import com.pubnub.kmp.safeCast
@@ -158,7 +161,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 
 @OptIn(ExperimentalForeignApi::class)
 class PubNubImpl(private val pubNubObjC: KMPPubNub) : PubNub {
-    override val dataSync: com.pubnub.api.datasync.DataSync = com.pubnub.api.datasync.DataSyncImpl()
+    override val dataSync: com.pubnub.api.datasync.DataSync = com.pubnub.api.datasync.DataSyncImpl(pubNubObjC)
 
     constructor(configuration: PNConfiguration) : this(
         KMPPubNub(
@@ -1032,14 +1035,11 @@ class PubNubImpl(private val pubNubObjC: KMPPubNub) : PubNub {
         return UserMetadataImpl(userMetadata = pubNubObjC.userMetadataWith(id = id))
     }
 
-    override fun dataSyncUser(id: String): DataSyncUser =
-        throw NotImplementedError("DataSync realtime subscribe is not implemented on the Apple target")
+    override fun dataSyncUser(id: String): DataSyncUser = DataSyncUserNonJvm(this, id)
 
-    override fun dataSyncChannel(id: String): DataSyncChannel =
-        throw NotImplementedError("DataSync realtime subscribe is not implemented on the Apple target")
+    override fun dataSyncChannel(id: String): DataSyncChannel = DataSyncChannelNonJvm(this, id)
 
-    override fun dataSyncEntity(id: String): DataSyncEntity =
-        throw NotImplementedError("DataSync realtime subscribe is not implemented on the Apple target")
+    override fun dataSyncEntity(id: String): DataSyncEntity = DataSyncEntityNonJvm(this, id)
 
     override fun subscriptionSetOf(subscriptions: Set<Subscription>): SubscriptionSet {
         return SubscriptionSetImpl(

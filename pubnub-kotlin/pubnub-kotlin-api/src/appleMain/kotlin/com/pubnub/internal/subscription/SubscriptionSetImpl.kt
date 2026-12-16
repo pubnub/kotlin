@@ -1,10 +1,12 @@
 package com.pubnub.internal.subscription
 
+import cocoapods.PubNubSwift.KMPDataSyncEvent
 import cocoapods.PubNubSwift.KMPSubscriptionSet
 import com.pubnub.api.callbacks.Listener
 import com.pubnub.api.models.consumer.pubsub.PNMessageResult
 import com.pubnub.api.models.consumer.pubsub.PNPresenceEventResult
 import com.pubnub.api.models.consumer.pubsub.PNSignalResult
+import com.pubnub.api.models.consumer.pubsub.datasync.PNDataSyncEventResult
 import com.pubnub.api.models.consumer.pubsub.files.PNFileEventResult
 import com.pubnub.api.models.consumer.pubsub.message_actions.PNMessageActionResult
 import com.pubnub.api.models.consumer.pubsub.objects.PNObjectEventResult
@@ -12,6 +14,8 @@ import com.pubnub.api.v2.callbacks.EventListener
 import com.pubnub.api.v2.subscriptions.Subscription
 import com.pubnub.api.v2.subscriptions.SubscriptionCursor
 import com.pubnub.api.v2.subscriptions.SubscriptionSet
+import com.pubnub.kmp.createDataSyncEvent
+import com.pubnub.kmp.dataSyncDropLog
 import kotlinx.cinterop.ExperimentalForeignApi
 
 @OptIn(ExperimentalForeignApi::class)
@@ -76,6 +80,17 @@ class SubscriptionSetImpl(
     override var onFile: ((PNFileEventResult) -> Unit)?
         get() = TODO("Not yet implemented")
         set(value) {}
+
+    /** Sets Swift's `KMPSubscriptionSet.onDataSync`; a malformed event is dropped (see `createDataSyncEvent`). */
+    override var onDataSync: ((PNDataSyncEventResult) -> Unit)? = null
+        set(value) {
+            field = value
+            objCSubscriptionSet.setOnDataSync(
+                value?.let { callback ->
+                    { event: KMPDataSyncEvent? -> createDataSyncEvent(event, dataSyncDropLog)?.let(callback) }
+                }
+            )
+        }
 
     override fun plusAssign(subscription: Subscription) {
         TODO("Not yet implemented")

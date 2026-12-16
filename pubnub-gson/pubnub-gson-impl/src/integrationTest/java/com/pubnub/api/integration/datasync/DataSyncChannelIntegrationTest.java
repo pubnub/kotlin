@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.DS_ID_PREFIX;
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.dsId;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -32,9 +34,19 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+/**
+ * Integration tests for the DataSync built-in Channel API. They run against the dedicated DataSync keyset
+ * ({@code pamSubKeyDS} / {@code pamPubKeyDS} / {@code pamSecKeyDS}), which is shared with other SDKs, so every
+ * channel id they create starts with {@link DataSyncTestClasses#DS_ID_PREFIX}.
+ */
 public class DataSyncChannelIntegrationTest extends BaseIntegrationTest {
     private final static int classVersion = 1;
-    private final String channelId = "channel-" + RandomStringUtils.random(8, "abcdefgh");
+    private final String channelId = dsId("channel");
+
+    @Override
+    protected boolean useDataSyncKeyset() {
+        return true;
+    }
 
     @Override
     protected void onBefore() {
@@ -147,6 +159,7 @@ public class DataSyncChannelIntegrationTest extends BaseIntegrationTest {
             // getAll -> token scoped to `get` on this specific channel id
             grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.channel(channelId).get());
             final PNDataSyncGetChannelsResult getAllResult = client.dataSync().getChannels()
+                    .filterFast("id == \"" + channelId + "\"")
                     .limit(100)
                     .sync();
             assertNotNull(getAllResult);
@@ -240,8 +253,10 @@ public class DataSyncChannelIntegrationTest extends BaseIntegrationTest {
                 .sync();
 
         try {
-            // getAll -> the created channel is present
+            // getAll -> the created channel is present (scoped by id: other SDKs' channels share the keyset,
+            // so an unscoped first page of 100 need not contain it)
             final PNDataSyncGetChannelsResult getAllResult = server.dataSync().getChannels()
+                    .filterFast("id == \"" + channelId + "\"")
                     .limit(100)
                     .sync();
             assertNotNull(getAllResult);
@@ -340,9 +355,9 @@ public class DataSyncChannelIntegrationTest extends BaseIntegrationTest {
         final String nameB = "chan-" + run + "-b";
         final String nameC = "chan-" + run + "-c";
         final String namePrefix = "chan-" + run + "-";
-        final String idA = "channel-" + run + "-a";
-        final String idB = "channel-" + run + "-b";
-        final String idC = "channel-" + run + "-c";
+        final String idA = DS_ID_PREFIX + "channel-" + run + "-a";
+        final String idB = DS_ID_PREFIX + "channel-" + run + "-b";
+        final String idC = DS_ID_PREFIX + "channel-" + run + "-c";
 
         createChannelWithNameAndEmail(idA, nameA, "alice@example.com");
         createChannelWithNameAndEmail(idB, nameB, "bob@example.com");

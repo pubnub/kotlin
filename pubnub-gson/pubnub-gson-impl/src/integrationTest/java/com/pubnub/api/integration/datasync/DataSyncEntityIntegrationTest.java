@@ -23,6 +23,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.DS_ID_PREFIX;
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.dsId;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -32,10 +34,13 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * Integration tests for the DataSync entity API. They depend on a pre-provisioned {@code TestUser} entity class
- * existing on the keyset (there is no SDK method to create classes — see {@code scripts/datasync/create-classes.sh}).
+ * Integration tests for the DataSync entity API. They run against the dedicated DataSync keyset
+ * ({@code pamSubKeyDS} / {@code pamPubKeyDS} / {@code pamSecKeyDS}), shared with other SDKs, and depend on a
+ * pre-provisioned {@code JvmTestUser} entity class existing on it (there is no SDK method to create classes — see
+ * {@code scripts/datasync/create-classes.sh}). Every entity id they create starts with
+ * {@link DataSyncTestClasses#DS_ID_PREFIX}.
  *
- * <p>{@code TestUser} (SubKey level, version 1) is defined as:
+ * <p>{@code JvmTestUser} (SubKey level, version 1) is defined as:
  * <pre>
  * property     path                    valueKind  filtering  nullable  projections
  * username     /payload/username       string     full       false     __default__, admin
@@ -57,9 +62,14 @@ import static org.junit.Assert.fail;
  * </ul>
  */
 public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
-    private final static String entityClass = "TestUser";
+    private final static String entityClass = DataSyncTestClasses.USER;
     private final static int entityClassVersion = 1;
-    private final String entityId = "entity-" + RandomStringUtils.random(8, "abcdefgh");
+    private final String entityId = dsId("entity");
+
+    @Override
+    protected boolean useDataSyncKeyset() {
+        return true;
+    }
 
     @Override
     protected void onBefore() {
@@ -68,7 +78,7 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
 
     @Test
     public void createGetAndDeleteEntity() throws PubNubException {
-        // TestUser declares `username` as non-nullable, so every create must include it (else DS-0650).
+        // JvmTestUser declares `username` as non-nullable, so every create must include it (else DS-0650).
         final Map<String, Object> payload = new HashMap<>();
         payload.put("username", "Alice");
         payload.put("custom", "value");
@@ -216,7 +226,7 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
 
     @Test
     public void createWithServerGeneratedId() throws PubNubException {
-        // No entityId -> the server generates one. TestUser.username is non-nullable, so a payload
+        // No entityId -> the server generates one. JvmTestUser.username is non-nullable, so a payload
         // carrying it is still required.
         final Map<String, Object> payload = new HashMap<>();
         payload.put("username", "Alice");
@@ -234,7 +244,7 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
 
     @Test
     public void createGetAllPatchUpdateAndDeleteEntity() throws PubNubException {
-        // TestUser.username is non-nullable -> every create/PUT must include it.
+        // JvmTestUser.username is non-nullable -> every create/PUT must include it.
         final Map<String, Object> payload = new HashMap<>();
         payload.put("username", "Alice");
         payload.put("custom", "value");
@@ -297,7 +307,7 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
     @Test
     public void getEntityAppliesProjectionCarriedByTheToken() throws PubNubException {
         // A projection is a named, filtered view of a class's fields, carried by the PAM token (not a read
-        // parameter). The `TestUser` class declares `email` as belonging to the `admin` projection ONLY, while
+        // parameter). The `JvmTestUser` class declares `email` as belonging to the `admin` projection ONLY, while
         // `username` (and `status`) belong to both `__default__` and `admin`. So the same entity read through an
         // `admin`-projected token exposes `email`, but read through the implicit `__default__` projection hides it.
         final Map<String, Object> payload = new HashMap<>();
@@ -344,7 +354,7 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
 
     @Test
     public void getAllRangeFilterAndSortOnDateValueKind() throws PubNubException {
-        // `TestUser.signupDate` is a `date`-valueKind property declared `filtering: "simple"` (Postgres,
+        // `JvmTestUser.signupDate` is a `date`-valueKind property declared `filtering: "simple"` (Postgres,
         // strongly consistent), so these reads resolve immediately after create — no await/poll needed.
         // This exercises the `date` value kind end-to-end: a range `filterFast` (>=) and a non-string sort,
         // as opposed to the string-only `username` coverage in the other filter/sort test.
@@ -353,9 +363,9 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
         // rejected with DS-0008 ("not of expected type 'date'").
         final String run = RandomStringUtils.random(8, "abcdefgh");
         final String userPrefix = "user-" + run + "-";
-        final String idOld = "entity-" + run + "-old";
-        final String idMid = "entity-" + run + "-mid";
-        final String idNew = "entity-" + run + "-new";
+        final String idOld = DS_ID_PREFIX + "entity-" + run + "-old";
+        final String idMid = DS_ID_PREFIX + "entity-" + run + "-mid";
+        final String idNew = DS_ID_PREFIX + "entity-" + run + "-new";
         final String dateOld = "2019-01-01";
         final String dateMid = "2021-06-15";
         final String dateNew = "2023-12-31";
@@ -367,7 +377,7 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
 
         try {
             // range filterFast -> signupDate >= cutoff keeps idMid and idNew, drops idOld.
-            // The username LIKE keeps this run isolated from any other TestUser rows on the shared keyset.
+            // The username LIKE keeps this run isolated from any other JvmTestUser rows on the shared keyset.
             final PNDataSyncGetEntitiesResult ranged = server.dataSync()
                     .getEntities(entityClass)
                     .filterFast("username LIKE \"" + userPrefix + "*\" && signupDate >= \"" + cutoff + "\"")
@@ -472,9 +482,9 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
                 createResult.getStatus() == 0 || createResult.getStatus() == 201);
 
         try {
-            // the stored class is TestUser; asserting another class on replace is a mismatch
+            // the stored class is JvmTestUser; asserting another class on replace is a mismatch
             server.dataSync().setEntity(entityId, entityClassVersion)
-                    .className("TestNode")
+                    .className(DataSyncTestClasses.NODE)
                     .payload(usernamePayload("Bob"))
                     .sync();
             fail("Expected a 400 when setting an entity with a mismatched className");
@@ -509,7 +519,7 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    // TestUser.username is non-nullable, so every create/PUT must include it (else DS-0650).
+    // JvmTestUser.username is non-nullable, so every create/PUT must include it (else DS-0650).
     private static Map<String, Object> usernamePayload(String username) {
         final Map<String, Object> payload = new HashMap<>();
         payload.put("username", username);
@@ -539,7 +549,7 @@ public class DataSyncEntityIntegrationTest extends BaseIntegrationTest {
 
     @Test
     public void patchWithIfMatchAndStaleETagThrows412() throws PubNubException {
-        // TestUser.username is non-nullable -> the create must include it.
+        // JvmTestUser.username is non-nullable -> the create must include it.
         final Map<String, Object> payload = new HashMap<>();
         payload.put("username", "Alice");
         payload.put("custom", "value");

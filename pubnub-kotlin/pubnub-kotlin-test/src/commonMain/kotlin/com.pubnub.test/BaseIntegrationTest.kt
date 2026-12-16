@@ -43,6 +43,12 @@ abstract class BaseIntegrationTest {
     lateinit var pubnubPamServer: PubNub
     lateinit var pubnubPamClient: PubNub
 
+    /**
+     * Server client (holds the secret key) on the dedicated DataSync keyset (`Keys.pamSubKeyDS` / `pamPubKeyDS` /
+     * `pamSecKeyDS`), which is shared with other SDKs. Use it for every DataSync call that reaches the server.
+     */
+    lateinit var pubnubDataSyncServer: PubNub
+
     @BeforeTest
     open fun before() {
         config = createPNConfiguration(
@@ -75,6 +81,15 @@ abstract class BaseIntegrationTest {
         )
         pubnubPamServer = createPubNub(configPamServer)
         pubnubPamClient = createPubNub(configPamClient)
+        pubnubDataSyncServer = createPubNub(
+            createPNConfiguration(
+                UserId(randomString()),
+                subscribeKey = Keys.pamSubKeyDS,
+                publishKey = Keys.pamPubKeyDS,
+                secretKey = Keys.pamSecKeyDS,
+                logLevel = LogLevel.NONE
+            )
+        )
     }
 
     @AfterTest
@@ -87,6 +102,8 @@ abstract class BaseIntegrationTest {
         pubnubPamServer.destroy()
         pubnubPamClient.unsubscribeAll()
         pubnubPamClient.destroy()
+        pubnubDataSyncServer.unsubscribeAll()
+        pubnubDataSyncServer.destroy()
     }
 }
 

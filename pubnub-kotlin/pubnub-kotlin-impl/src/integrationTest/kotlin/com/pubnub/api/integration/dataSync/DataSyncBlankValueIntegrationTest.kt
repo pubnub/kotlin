@@ -4,7 +4,6 @@ import com.pubnub.api.PubNubError
 import com.pubnub.api.PubNubException
 import com.pubnub.api.integration.BaseIntegrationTest
 import com.pubnub.api.models.consumer.datasync.dataSyncErrorCode
-import com.pubnub.test.CommonUtils
 import org.junit.Assert
 import org.junit.Test
 
@@ -16,9 +15,11 @@ import org.junit.Test
  * Path ids (`setUser(userId = "")` etc.) are still checked locally and are not covered here.
  */
 class DataSyncBlankValueIntegrationTest : BaseIntegrationTest() {
+    override fun useDataSyncKeyset() = true
+
     private val classVersion = 1
 
-    private fun randomId(prefix: String) = "$prefix-" + CommonUtils.randomValue()
+    private fun randomId(prefix: String) = dsId(prefix)
 
     private fun assertRejectedWithDs0004(
         description: String,
@@ -122,7 +123,7 @@ class DataSyncBlankValueIntegrationTest : BaseIntegrationTest() {
             server.dataSync.createRelationship(
                 entityAId = randomId("node-a"),
                 entityBId = "",
-                className = "TestFriendship",
+                className = DataSyncTestClasses.FRIENDSHIP,
                 classVersion = classVersion,
             ).sync()
         }
@@ -150,7 +151,7 @@ class DataSyncBlankValueIntegrationTest : BaseIntegrationTest() {
                 classVersion = classVersion,
                 entityAId = "",
                 entityBId = randomId("node-b"),
-                className = "TestFriendship",
+                className = DataSyncTestClasses.FRIENDSHIP,
             ).sync()
         }
     }

@@ -64,6 +64,17 @@ kotlin {
             buildConfigField(Type.STRING, "pamPubKey", testProps.getProperty("pamPubKey"))
             buildConfigField(Type.STRING, "pamSubKey", testProps.getProperty("pamSubKey"))
             buildConfigField(Type.STRING, "pamSecKey", testProps.getProperty("pamSecKey"))
+
+            // Dedicated DataSync keyset (shared with other SDKs). Resolved per key so a test.properties without these
+            // entries still builds: test.properties -> CI secret env var -> "demo".
+            mapOf(
+                "pamSubKeyDS" to "SDK_DS_SUB_KEY",
+                "pamPubKeyDS" to "SDK_DS_PUB_KEY",
+                "pamSecKeyDS" to "SDK_DS_SECRET_KEY",
+            ).forEach { (key, envName) ->
+                val value = testProps.getProperty(key) ?: providers.environmentVariable(envName).orNull?.takeIf { it.isNotBlank() } ?: "demo"
+                buildConfigField(Type.STRING, key, value)
+            }
         }
     }
 }

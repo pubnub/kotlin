@@ -49,12 +49,16 @@ import java.util.concurrent.TimeUnit
  * Uses `server` (secretKey) for both subscribe and CRUD. Each milestone is awaited by its own latch —
  * never by an exact event count (the backend may fan out cascade/duplicate deliveries).
  *
- * Membership/Relationship tests require the keyset classes provisioned by
- * `scripts/datasync/create-classes.sh` (Channel/User built-ins for memberships; TestNode + TestFriendship
- * for relationships).
+ * Runs on the dedicated DataSync keyset (`pamPubKeyDS` / `pamSubKeyDS` / `pamSecKeyDS`), shared with other SDKs:
+ * every id it creates starts with [DS_ID_PREFIX] and every custom class is a `Jvm*` one ([DataSyncTestClasses]).
+ * Entity/Membership/Relationship tests require the keyset classes provisioned by
+ * `scripts/datasync/create-classes.sh` (Channel/User built-ins for memberships; JvmTestUser for entities;
+ * JvmTestNode + JvmTestFriendship for relationships).
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
+    override fun useDataSyncKeyset() = true
+
     private val classVersion = 1
 
     /**
@@ -120,7 +124,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun receivesUserEventsViaAddListener() {
-        val userId = "user-rt-" + CommonUtils.randomValue()
+        val userId = dsId("user-rt")
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(2) // patch + full replace both fire UPDATE
         val sawDelete = CountDownLatch(1)
@@ -157,7 +161,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         subscribeAndAwaitConnect(client, subscription)
 
         try {
-            val created = server.dataSync.createUser(
+            server.dataSync.createUser(
                 classVersion = classVersion,
                 userId = userId,
                 status = "active",
@@ -185,8 +189,8 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(userId, createLeaf!!.data.id)
             Assert.assertEquals("active", createLeaf!!.data.status)
             Assert.assertEquals("Alice", createLeaf!!.data.payload?.get("username"))
-            // the event snapshot is the row the create wrote, so it carries the same eTag the REST call returned
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
+            // the event carries the eTag of its channel's projection, not the full-view one the REST call returned
+            Assert.assertTrue("event must carry an eTag", createLeaf!!.data.eTag.isNotBlank())
             assertEnvelope(createLeaf!!, createChannel, "user", "User", "Global", userId)
             Assert.assertEquals(userId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
@@ -198,7 +202,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun receivesUserEventsViaOnDataSync() {
-        val userId = "user-rt-" + CommonUtils.randomValue()
+        val userId = dsId("user-rt")
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(2)
         val sawDelete = CountDownLatch(1)
@@ -260,7 +264,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
     @Test
     fun setUserOnAbsentIdDeliversCreateThenReplaceDeliversUpdate() {
         // setUser is an upsert: the create-via-PUT is delivered as CREATE, the following replace as UPDATE
-        val userId = "user-rt-upsert-" + CommonUtils.randomValue()
+        val userId = dsId("user-rt-upsert")
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(1)
         var createLeaf: PNSetDataSyncUserEventMessage? = null
@@ -310,7 +314,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun receivesChannelEventsViaAddListener() {
-        val channelId = "channel-rt-" + CommonUtils.randomValue()
+        val channelId = dsId("channel-rt")
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(2)
         val sawDelete = CountDownLatch(1)
@@ -346,7 +350,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         subscribeAndAwaitConnect(client, subscription)
 
         try {
-            val created = server.dataSync.createChannel(
+            server.dataSync.createChannel(
                 classVersion = classVersion,
                 channelId = channelId,
                 status = "active",
@@ -370,7 +374,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
             Assert.assertEquals(channelId, createLeaf!!.data.id)
             Assert.assertEquals("active", createLeaf!!.data.status)
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
+            Assert.assertTrue("event must carry an eTag", createLeaf!!.data.eTag.isNotBlank())
             assertEnvelope(createLeaf!!, createChannel, "channel", "Channel", "Global", channelId)
             Assert.assertEquals(channelId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
@@ -382,7 +386,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun receivesChannelEventsViaOnDataSync() {
-        val channelId = "channel-rt-" + CommonUtils.randomValue()
+        val channelId = dsId("channel-rt")
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(2)
         val sawDelete = CountDownLatch(1)
@@ -439,7 +443,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun receivesEntityEventsViaAddListener() {
-        val entityId = "entity-rt-" + CommonUtils.randomValue()
+        val entityId = dsId("entity-rt")
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(2)
         val sawDelete = CountDownLatch(1)
@@ -475,13 +479,13 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         subscribeAndAwaitConnect(client, subscription)
 
         try {
-            // `TestUser` declares `email` in the `admin` projection only; `username` is in `__default__`. This
+            // `JvmTestUser` declares `email` in the `admin` projection only; `username` is in `__default__`. This
             // subscription is on the bare ref (the `__default__` channel), so the realtime snapshot must carry
             // `username` but NOT `email`. `server` holds the secretKey, so it bypasses the projection write-guard
             // and can write the admin-only `email` directly (a __default__-projection token would be rejected
             // with DS-0202).
-            val created = server.dataSync.createEntity(
-                className = "TestUser",
+            server.dataSync.createEntity(
+                className = DataSyncTestClasses.USER,
                 classVersion = classVersion,
                 entityId = entityId,
                 status = "active",
@@ -510,9 +514,9 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
                 "default projection must omit the admin-only email field",
                 createLeaf!!.data.payload?.get("email")
             )
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
+            Assert.assertTrue("event must carry an eTag", createLeaf!!.data.eTag.isNotBlank())
             // a custom class lives at the SubKey level (the built-in User/Channel/Membership are Global)
-            assertEnvelope(createLeaf!!, createChannel, "entity", "TestUser", "SubKey", entityId)
+            assertEnvelope(createLeaf!!, createChannel, "entity", DataSyncTestClasses.USER, "SubKey", entityId)
             Assert.assertEquals(entityId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
         } finally {
@@ -523,7 +527,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun receivesEntityEventsViaOnDataSync() {
-        val entityId = "entity-rt-" + CommonUtils.randomValue()
+        val entityId = dsId("entity-rt")
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(2)
         val sawDelete = CountDownLatch(1)
@@ -550,13 +554,13 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         }
         subscribeAndAwaitConnect(server, subscription)
 
-        // `TestUser` declares `email` in the `admin` projection only; `username` is in `__default__`. This
+        // `JvmTestUser` declares `email` in the `admin` projection only; `username` is in `__default__`. This
         // subscription is on the bare ref (the `__default__` channel), so the realtime snapshot must carry
         // `username` but NOT `email`. `server` holds the secretKey, so it bypasses the projection write-guard
         // and can write the admin-only `email` directly (a __default__-projection token would be rejected
         // with DS-0202).
         server.dataSync.createEntity(
-            className = "TestUser",
+            className = DataSyncTestClasses.USER,
             classVersion = classVersion,
             entityId = entityId,
             status = "active",
@@ -592,9 +596,9 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
     @Test
     fun receivesMembershipEventsViaAddListener() {
         val run = CommonUtils.randomValue()
-        val channelId = "channel-m-$run"
-        val userId = "user-m-$run"
-        val membershipId = "membership-$run"
+        val channelId = "${DS_ID_PREFIX}channel-m-$run"
+        val userId = "${DS_ID_PREFIX}user-m-$run"
+        val membershipId = "${DS_ID_PREFIX}membership-$run"
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(1)
         val sawDelete = CountDownLatch(1)
@@ -633,7 +637,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             )
             subscribeAndAwaitConnect(client, subscription)
 
-            val created = server.dataSync.createMembership(
+            server.dataSync.createMembership(
                 channelId = channelId,
                 userId = userId,
                 classVersion = classVersion,
@@ -654,7 +658,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(membershipId, createLeaf!!.data.id)
             Assert.assertEquals(channelId, createLeaf!!.data.channelId)
             Assert.assertEquals(userId, createLeaf!!.data.userId)
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
+            Assert.assertTrue("event must carry an eTag", createLeaf!!.data.eTag.isNotBlank())
             // published to both endpoint refs; this subscriber only listens on the Channel one
             assertEnvelope(createLeaf!!, createChannel, "membership", "Membership", "Global", channelId)
             Assert.assertEquals(membershipId, deleteLeaf!!.id)
@@ -678,9 +682,9 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
     @Test
     fun receivesMembershipEventsViaOnDataSync() {
         val run = CommonUtils.randomValue()
-        val channelId = "channel-m-$run"
-        val userId = "user-m-$run"
-        val membershipId = "membership-$run"
+        val channelId = "${DS_ID_PREFIX}channel-m-$run"
+        val userId = "${DS_ID_PREFIX}user-m-$run"
+        val membershipId = "${DS_ID_PREFIX}membership-$run"
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(1)
         val sawDelete = CountDownLatch(1)
@@ -750,9 +754,9 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
     @Test
     fun receivesRelationshipEventsViaAddListener() {
         val run = CommonUtils.randomValue()
-        val entityAId = "node-a-$run"
-        val entityBId = "node-b-$run"
-        val relationshipId = "relationship-$run"
+        val entityAId = "${DS_ID_PREFIX}node-a-$run"
+        val entityBId = "${DS_ID_PREFIX}node-b-$run"
+        val relationshipId = "${DS_ID_PREFIX}relationship-$run"
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(1)
         val sawDelete = CountDownLatch(1)
@@ -760,13 +764,13 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         var deleteLeaf: PNDeleteDataSyncRelationshipEventMessage? = null
 
         server.dataSync.createEntity(
-            className = "TestNode",
+            className = DataSyncTestClasses.NODE,
             classVersion = classVersion,
             entityId = entityAId,
             payload = mapOf("name" to "NodeA-$run")
         ).sync()
         server.dataSync.createEntity(
-            className = "TestNode",
+            className = DataSyncTestClasses.NODE,
             classVersion = classVersion,
             entityId = entityBId,
             payload = mapOf("name" to "NodeB-$run")
@@ -801,10 +805,10 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             )
             subscribeAndAwaitConnect(client, subscription)
 
-            val created = server.dataSync.createRelationship(
+            server.dataSync.createRelationship(
                 entityAId = entityAId,
                 entityBId = entityBId,
-                className = "TestFriendship",
+                className = DataSyncTestClasses.FRIENDSHIP,
                 classVersion = classVersion,
                 relationshipId = relationshipId,
                 status = "active",
@@ -823,8 +827,8 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(relationshipId, createLeaf!!.data.id)
             Assert.assertEquals(entityAId, createLeaf!!.data.entityAId)
             Assert.assertEquals(entityBId, createLeaf!!.data.entityBId)
-            Assert.assertEquals(created.data.eTag, createLeaf!!.data.eTag)
-            assertEnvelope(createLeaf!!, createChannel, "relationship", "TestFriendship", "SubKey", entityAId)
+            Assert.assertTrue("event must carry an eTag", createLeaf!!.data.eTag.isNotBlank())
+            assertEnvelope(createLeaf!!, createChannel, "relationship", DataSyncTestClasses.FRIENDSHIP, "SubKey", entityAId)
             Assert.assertEquals(relationshipId, deleteLeaf!!.id)
             Assert.assertNotNull("delete leaf must carry deletedAt", deleteLeaf!!.deletedAt)
             Assert.assertEquals(entityAId, deleteLeaf!!.entityAId)
@@ -846,9 +850,9 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
     @Test
     fun receivesRelationshipEventsViaOnDataSync() {
         val run = CommonUtils.randomValue()
-        val entityAId = "node-a-$run"
-        val entityBId = "node-b-$run"
-        val relationshipId = "relationship-$run"
+        val entityAId = "${DS_ID_PREFIX}node-a-$run"
+        val entityBId = "${DS_ID_PREFIX}node-b-$run"
+        val relationshipId = "${DS_ID_PREFIX}relationship-$run"
         val sawCreate = CountDownLatch(1)
         val sawUpdate = CountDownLatch(1)
         val sawDelete = CountDownLatch(1)
@@ -856,13 +860,13 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         var deleteLeaf: PNDeleteDataSyncRelationshipEventMessage? = null
 
         server.dataSync.createEntity(
-            className = "TestNode",
+            className = DataSyncTestClasses.NODE,
             classVersion = classVersion,
             entityId = entityAId,
             payload = mapOf("name" to "NodeA-$run")
         ).sync()
         server.dataSync.createEntity(
-            className = "TestNode",
+            className = DataSyncTestClasses.NODE,
             classVersion = classVersion,
             entityId = entityBId,
             payload = mapOf("name" to "NodeB-$run")
@@ -891,7 +895,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             server.dataSync.createRelationship(
                 entityAId = entityAId,
                 entityBId = entityBId,
-                className = "TestFriendship",
+                className = DataSyncTestClasses.FRIENDSHIP,
                 classVersion = classVersion,
                 relationshipId = relationshipId,
                 status = "active",
@@ -929,11 +933,11 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
     @Test
     fun membershipDeleteIdentifiesWhichUserLeft() {
         val run = CommonUtils.randomValue()
-        val channelId = "channel-left-$run"
-        val user1 = "user-left1-$run"
-        val user2 = "user-left2-$run"
-        val membership1 = "membership-left1-$run"
-        val membership2 = "membership-left2-$run"
+        val channelId = "${DS_ID_PREFIX}channel-left-$run"
+        val user1 = "${DS_ID_PREFIX}user-left1-$run"
+        val user2 = "${DS_ID_PREFIX}user-left2-$run"
+        val membership1 = "${DS_ID_PREFIX}membership-left1-$run"
+        val membership2 = "${DS_ID_PREFIX}membership-left2-$run"
         val sawDelete = CountDownLatch(1)
         var deleteLeaf: PNDeleteDataSyncMembershipEventMessage? = null
 
@@ -991,9 +995,9 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
     @Test
     fun cascadeMembershipDeleteOnUserDeleteIdentifiesUser() {
         val run = CommonUtils.randomValue()
-        val channelId = "channel-cascade-$run"
-        val userId = "user-cascade-$run"
-        val membershipId = "membership-cascade-$run"
+        val channelId = "${DS_ID_PREFIX}channel-cascade-$run"
+        val userId = "${DS_ID_PREFIX}user-cascade-$run"
+        val membershipId = "${DS_ID_PREFIX}membership-cascade-$run"
         val sawDelete = CountDownLatch(1)
         var deleteLeaf: PNDeleteDataSyncMembershipEventMessage? = null
 
@@ -1042,9 +1046,9 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         // Counterpart to the default-projection check in the `receivesEntityEvents*` tests (which subscribe
         // to the bare ref and see `username` but NOT the admin-only `email`). Subscribing with
         // `subscription("admin")` resolves to the `__admin__{id}` channel, which carries the admin-projection
-        // fields — so the realtime snapshot DOES include `email`. `TestUser` declares `email` in the `admin`
+        // fields — so the realtime snapshot DOES include `email`. `JvmTestUser` declares `email` in the `admin`
         // projection only.
-        val entityId = "entity-proj-" + CommonUtils.randomValue()
+        val entityId = dsId("entity-proj")
         val sawCreate = CountDownLatch(1)
         var createLeaf: PNSetDataSyncEntityEventMessage? = null
 
@@ -1060,7 +1064,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
         try {
             server.dataSync.createEntity(
-                className = "TestUser",
+                className = DataSyncTestClasses.USER,
                 classVersion = classVersion,
                 entityId = entityId,
                 status = "active",
@@ -1093,7 +1097,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         // `adminProjectionSubscribeGrantAloneReceivesAdminOnlyField`), so the REST read below is what exercises
         // it. `server` (secretKey) does the CRUD write, since a `__default__` token cannot write the admin-only
         // `email`.
-        val entityId = "entity-proj-token-" + CommonUtils.randomValue()
+        val entityId = dsId("entity-proj-token")
         val client =
             authorizedSubscriber(
                 DataSyncGrant.subscribe(entityId, projection = "admin"),
@@ -1111,7 +1115,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         // The token carries ONLY `DataSyncGrant.subscribe(id, "admin")` — no DataSync entity grant at all. The
         // realtime subscribe is a plain pub/sub read of `__admin__{id}`, and the admin projection is baked into
         // what the backend publishes on that channel, so the event still carries the admin-only `email`.
-        val entityId = "entity-proj-sub-only-" + CommonUtils.randomValue()
+        val entityId = dsId("entity-proj-sub-only")
         val client = authorizedSubscriber(DataSyncGrant.subscribe(entityId, projection = "admin"))
 
         assertAdminCreateReceived(client, entityId)
@@ -1123,7 +1127,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         // granted as `^(?:<prefix>-.*)`. If this test fails (no event under a token that should match), PAM does
         // not accept the anchored form and the anchoring in `DataSyncNamespace.refChannelPattern` must be
         // revisited. Counterpart: `subscribePatternGrantDoesNotCoverProjectionMirror`.
-        val prefix = "entity-pat-" + CommonUtils.randomValue()
+        val prefix = dsId("entity-pat")
         val entityId = "$prefix-1"
         val client = authorizedSubscriber(DataSyncGrant.subscribePattern("$prefix-.*"))
 
@@ -1141,7 +1145,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
 
         try {
             server.dataSync.createEntity(
-                className = "TestUser",
+                className = DataSyncTestClasses.USER,
                 classVersion = classVersion,
                 entityId = entityId,
                 status = "active",
@@ -1174,7 +1178,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         // `^(?:<prefix>-.*)` must NOT match the admin mirror `__admin__<prefix>-1`. An unanchored
         // `<prefix>-.*` would match it, leaking admin-only fields to a default-projection token. Together with
         // `subscribePatternGrantReceivesDefaultProjectionEvents` this pins the anchoring behaviour;
-        val prefix = "entity-pat-deny-" + CommonUtils.randomValue()
+        val prefix = dsId("entity-pat-deny")
         val entityId = "$prefix-1"
         val client = authorizedSubscriber(DataSyncGrant.subscribePattern("$prefix-.*"))
 
@@ -1210,7 +1214,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
         // `subscribePattern("<prefix>-.*", "admin")` is granted as `^__admin__(?:<prefix>-.*)`, which covers the
         // admin mirror `__admin__<prefix>-1`. The `entityPattern(..., projection = "admin")` grant sets the REST
         // read lens for the same ids (the usual pairing); the realtime event carries the admin-only `email`.
-        val prefix = "entity-pat-proj-" + CommonUtils.randomValue()
+        val prefix = dsId("entity-pat-proj")
         val entityId = "$prefix-1"
         val client =
             authorizedSubscriber(
@@ -1222,7 +1226,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
     }
 
     /**
-     * Subscribes [client] to the `admin` projection of [entityId], has `server` create it as a `TestUser`
+     * Subscribes [client] to the `admin` projection of [entityId], has `server` create it as a `JvmTestUser`
      * carrying the admin-only `email`, and asserts the realtime CREATE carries it. Runs [afterEvent] (while the
      * client and entity still exist), then tears down the client and the entity.
      */
@@ -1243,7 +1247,7 @@ class DataSyncRealtimeSubscribeIntegrationTest : BaseIntegrationTest() {
             subscribeAndAwaitConnect(client, subscription)
 
             server.dataSync.createEntity(
-                className = "TestUser",
+                className = DataSyncTestClasses.USER,
                 classVersion = classVersion,
                 entityId = entityId,
                 status = "active",

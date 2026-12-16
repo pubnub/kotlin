@@ -190,4 +190,61 @@ class DataSyncConvertersTest {
             event("archive", "user", snapshot()).toDataSyncEventResult().extractedMessage
         )
     }
+
+    @Test
+    fun eventPayloadIsConvertedDeeply() {
+        val extra: dynamic = js("({ payload: { tags: ['a', 'b'], address: { city: 'X', geo: [1, 2] } } })")
+        val leaf = assertIs<PNSetDataSyncEntityEventMessage>(
+            event("create", "entity", snapshot(extra)).toDataSyncEventResult().extractedMessage
+        )
+        val payload = leaf.data.payload!!
+        assertEquals(listOf<Any?>("a", "b"), assertIs<List<*>>(payload["tags"]))
+        val address = assertIs<Map<*, *>>(payload["address"])
+        assertEquals("X", address["city"])
+        assertEquals(listOf<Any?>(1, 2), assertIs<List<*>>(address["geo"]))
+    }
+
+    @Test
+    fun unknownLeafDataIsConvertedDeeply() {
+        val data: dynamic = js("({ id: 'x-1', nested: { list: [true] } })")
+        val leaf = assertIs<PNUnknownDataSyncEventMessage>(
+            event("create", "widget", data).toDataSyncEventResult().extractedMessage
+        )
+        val nested = assertIs<Map<*, *>>(leaf.data?.get("nested"))
+        assertEquals(listOf<Any?>(true), assertIs<List<*>>(nested["list"]))
+    }
+
+    @Test
+    fun malformedEventIsDroppedAndWarnedOncePerTypeAndEvent() {
+        val warnings = captureWarnings {
+            val dropped = mutableSetOf<String>()
+            // `data: null` makes the Set-user mapping fail (no `id`).
+            assertNull(event("create", "user", null).safeDataSync(dropped))
+            assertNull(event("create", "user", null).safeDataSync(dropped))
+            assertNull(event("update", "user", null).safeDataSync(dropped))
+        }
+        assertEquals(2, warnings.size, warnings.toString())
+        assertTrue(warnings[0].startsWith("DataSync event dropped: type=user event=create"), warnings[0])
+        assertTrue(warnings[1].startsWith("DataSync event dropped: type=user event=update"), warnings[1])
+    }
+
+    @Test
+    fun wellFormedEventPassesThroughSafeDataSync() {
+        val result = event("create", "entity", snapshot()).safeDataSync(mutableSetOf())
+        assertIs<PNSetDataSyncEntityEventMessage>(result?.extractedMessage)
+    }
+}
+
+/** Runs [block] with `console.warn` replaced by a recorder; returns the recorded first arguments. */
+internal fun captureWarnings(block: () -> Unit): List<String> {
+    val recorded = mutableListOf<String>()
+    val console: dynamic = js("console")
+    val original = console.warn
+    console.warn = { message: Any? -> recorded.add(message.toString()) }
+    try {
+        block()
+    } finally {
+        console.warn = original
+    }
+    return recorded
 }

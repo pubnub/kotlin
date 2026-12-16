@@ -13,6 +13,11 @@
 #   SDK_DS_META_BASE metadata base URL, e.g. https://your-admin-host
 #                    (local dev typically http://localhost:8090 — note local has no /v2)
 
+# Prefix of every class this repo registers. The DataSync keyset is shared with other SDKs (Swift, JS, ...);
+# the prefix marks these classes as this repo's (Java + Kotlin). Keep in sync with DataSyncTestClasses in the
+# test suites. Built-in User/Channel/Membership are never prefixed.
+CLASS_PREFIX="Jvm"
+
 META_BASE="${SDK_DS_META_BASE:-}"
 PN_VERSION="${DS_ADMIN_VERSION:-}"
 

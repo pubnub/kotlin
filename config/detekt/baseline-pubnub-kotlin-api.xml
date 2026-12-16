@@ -3,8 +3,31 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>CyclomaticComplexMethod:PubNubImpl.kt$internal fun buildFlatGrantTokenParams( ttl: Int, authorizedUserId: UserId?, meta: CustomObject?, grants: List&lt;TokenGrant>, ): PubNubJs.GrantTokenParameters</ID>
+    <ID>CyclomaticComplexMethod:dataSyncConverters.ios.kt$internal fun appleDataSyncEventMessage(change: AppleDataSyncChange): PNDataSyncEventMessage</ID>
     <ID>CyclomaticComplexMethod:dataSyncConverters.js.kt$private fun PubNubJs.DataSyncMessage.toDataSyncEventMessage(): PNDataSyncEventMessage</ID>
+    <ID>CyclomaticComplexMethod:dataSyncValues.ios.kt$@OptIn(ExperimentalForeignApi::class) internal fun fromAppleJson(value: Any?): Any?</ID>
+    <ID>CyclomaticComplexMethod:dataSyncValues.ios.kt$internal fun toAppleJson( op: String, normalized: Any?, path: String, coercesZeroOne: Boolean = AppleJsonNumberFidelity.swiftCoercesZeroOneToBool, ): Any?</ID>
     <ID>CyclomaticComplexMethod:factories.ios.kt$@OptIn(ExperimentalForeignApi::class) private fun mapAppContextEvent(from: KMPAppContextEventResult?): PNObjectEventMessage?</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncChannel? -> PNDataSyncCreateChannelResult(CREATED, requireNotNull(it).toFields().toPNDataSyncChannel()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncChannel? -> PNDataSyncGetChannelResult(OK, requireNotNull(it).toFields().toPNDataSyncChannel()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncChannel? -> PNDataSyncUpdateChannelResult(OK, requireNotNull(it).toFields().toPNDataSyncChannel()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncChannel? -> val fields = requireNotNull(it).toFields() PNDataSyncSetChannelResult(AppleDataSyncStatus.forSet(fields), fields.toPNDataSyncChannel()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncEntity? -> PNDataSyncCreateEntityResult(CREATED, requireNotNull(it).toFields().toPNDataSyncEntity()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncEntity? -> PNDataSyncGetEntityResult(OK, requireNotNull(it).toFields().toPNDataSyncEntity()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncEntity? -> PNDataSyncUpdateEntityResult(OK, requireNotNull(it).toFields().toPNDataSyncEntity()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncEntity? -> val fields = requireNotNull(it).toFields() PNDataSyncSetEntityResult(AppleDataSyncStatus.forSet(fields), fields.toPNDataSyncEntity()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncMembership? -> PNDataSyncGetMembershipResult(OK, requireNotNull(it).toFields().toPNDataSyncMembership()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncMembership? -> PNDataSyncUpdateMembershipResult(OK, requireNotNull(it).toFields().toPNDataSyncMembership()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncMembership? -> val fields = requireNotNull(it).toFields() PNDataSyncSetMembershipResult(AppleDataSyncStatus.forSet(fields), fields.toPNDataSyncMembership()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncMembership? -> val membership = requireNotNull(it).toFields().toPNDataSyncMembership() PNDataSyncCreateMembershipResult(CREATED, membership) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncRelationship? -> PNDataSyncGetRelationshipResult(OK, requireNotNull(it).toFields().toPNDataSyncRelationship()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncRelationship? -> val fields = requireNotNull(it).toFields() val relationship = fields.toPNDataSyncRelationship() PNDataSyncSetRelationshipResult(AppleDataSyncStatus.forSet(fields), relationship) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncRelationship? -> val relationship = requireNotNull(it).toFields().toPNDataSyncRelationship() PNDataSyncCreateRelationshipResult(CREATED, relationship) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncRelationship? -> val relationship = requireNotNull(it).toFields().toPNDataSyncRelationship() PNDataSyncUpdateRelationshipResult(OK, relationship) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncUser? -> PNDataSyncCreateUserResult(CREATED, requireNotNull(it).toFields().toPNDataSyncUser()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncUser? -> PNDataSyncGetUserResult(OK, requireNotNull(it).toFields().toPNDataSyncUser()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncUser? -> PNDataSyncUpdateUserResult(OK, requireNotNull(it).toFields().toPNDataSyncUser()) }</ID>
+    <ID>ExplicitItLambdaParameter:DataSyncImpl.ios.kt$DataSyncImpl${ it: KMPDataSyncUser? -> val fields = requireNotNull(it).toFields() PNDataSyncSetUserResult(AppleDataSyncStatus.forSet(fields), fields.toPNDataSyncUser()) }</ID>
     <ID>ExplicitItLambdaParameter:futures.kt${ it: List&lt;Any?> -> Pair(it[0] as T, it[1] as U) }</ID>
     <ID>ExplicitItLambdaParameter:futures.kt${ it: List&lt;Any?> -> Triple(it[0] as T, it[1] as U, it[2] as X) }</ID>
     <ID>ExplicitItLambdaParameter:futures.kt${ it: Result&lt;T> -> callback.accept(it.mapCatching(action)) }</ID>
@@ -21,8 +44,10 @@
     <ID>ForbiddenComment:factories.ios.kt$// TODO: PatchValue should consider cases where there is no response for a given field</ID>
     <ID>FunctionNaming:MemberInclude.kt$fun MemberInclude( includeCustom: Boolean = false, includeStatus: Boolean = false, includeType: Boolean = false, includeTotalCount: Boolean = false, includeUser: Boolean = false, includeUserCustom: Boolean = false, includeUserType: Boolean = false, includeUserStatus: Boolean = false, )</ID>
     <ID>FunctionNaming:MembershipInclude.kt$fun MembershipInclude( includeCustom: Boolean = false, includeStatus: Boolean = false, includeType: Boolean = false, includeTotalCount: Boolean = false, includeChannel: Boolean = false, includeChannelCustom: Boolean = false, includeChannelType: Boolean = false, includeChannelStatus: Boolean = false, )</ID>
+    <ID>LargeClass:DataSyncImpl.ios.kt$DataSyncImpl : DataSync</ID>
     <ID>LargeClass:PubNub.kt$PubNub : StatusEmitterEventEmitter</ID>
     <ID>LargeClass:PubNubImpl.kt$PubNubImpl : PubNub</ID>
+    <ID>LongMethod:dataSyncConverters.ios.kt$internal fun appleDataSyncEventMessage(change: AppleDataSyncChange): PNDataSyncEventMessage</ID>
     <ID>LongMethod:dataSyncConverters.js.kt$private fun PubNubJs.DataSyncMessage.toDataSyncEventMessage(): PNDataSyncEventMessage</ID>
     <ID>LongMethod:factories.ios.kt$@OptIn(ExperimentalForeignApi::class) private fun mapAppContextEvent(from: KMPAppContextEventResult?): PNObjectEventMessage?</ID>
     <ID>LongMethod:factories.js.kt$actual fun createEventListener( pubnub: PubNub, onMessage: (PubNub, PNMessageResult) -> Unit, onPresence: (PubNub, PNPresenceEventResult) -> Unit, onSignal: (PubNub, PNSignalResult) -> Unit, onMessageAction: (PubNub, PNMessageActionResult) -> Unit, onObjects: (PubNub, PNObjectEventResult) -> Unit, onDataSync: (PubNub, PNDataSyncEventResult) -> Unit, onFile: (PubNub, PNFileEventResult) -> Unit ): EventListener</ID>
@@ -92,11 +117,17 @@
     <ID>PackageNaming:RemoveMessageActionImpl.kt$package com.pubnub.api.endpoints.message_actions</ID>
     <ID>PackageNaming:TokenGrant.kt$package com.pubnub.api.models.consumer.access_manager.v3</ID>
     <ID>PackageNaming:UUIDGrant.kt$package com.pubnub.api.models.consumer.access_manager.v3</ID>
+    <ID>ReturnCount:DataSyncImpl.ios.kt$private fun &lt;R> dataSyncFuture(check: DataSyncLocalFailure?, prepare: () -> AppleCall&lt;R>): PNFuture&lt;R></ID>
+    <ID>ReturnCount:dataSyncValues.ios.kt$@OptIn(ExperimentalForeignApi::class) private fun fromAppleNumber(number: NSNumber): Any</ID>
     <ID>ReturnCount:factories.ios.kt$@OptIn(ExperimentalForeignApi::class) private fun mapAppContextEvent(from: KMPAppContextEventResult?): PNObjectEventMessage?</ID>
+    <ID>SwallowedException:dataSyncValues.ios.kt$AppleJsonNumberFidelity$e: Throwable</ID>
     <ID>SwallowedException:factories.js.kt$&lt;no name provided>$e: Exception</ID>
     <ID>TooGenericExceptionCaught:EndpointImpl.kt$EndpointImpl$e: Exception</ID>
     <ID>TooGenericExceptionCaught:GetFileUrlImpl.kt$GetFileUrlImpl$e: Exception</ID>
     <ID>TooGenericExceptionCaught:MappingRemoteAction.kt$MappingRemoteAction$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:dataSyncConverters.ios.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:dataSyncConverters.js.kt$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:dataSyncValues.ios.kt$AppleJsonNumberFidelity$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:factories.js.kt$&lt;no name provided>$e: Exception</ID>
     <ID>TooGenericExceptionCaught:futures.kt$e: Exception</ID>
     <ID>TooGenericExceptionCaught:results.ios.kt$e: Exception</ID>
@@ -104,6 +135,7 @@
     <ID>TooManyFunctions:PubNub.kt$PubNub</ID>
     <ID>TooManyFunctions:PubNub.kt$PubNub : StatusEmitterEventEmitter</ID>
     <ID>TooManyFunctions:PubNub.nonJvm.kt$PubNub</ID>
+    <ID>TooManyFunctions:Pubnub.d.kt$DataSyncFunctions</ID>
     <ID>TooManyFunctions:Pubnub.d.kt$ObjectsFunctions</ID>
     <ID>TooManyFunctions:Pubnub.d.kt$PubNub</ID>
     <ID>UnusedPrivateProperty:Pubnub.d.kt$PubNub$config: Any /* UUID | UserId */</ID>

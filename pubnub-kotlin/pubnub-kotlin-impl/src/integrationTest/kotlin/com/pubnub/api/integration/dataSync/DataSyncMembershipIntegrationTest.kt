@@ -17,6 +17,8 @@ import org.junit.jupiter.api.TestInstance
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
+    override fun useDataSyncKeyset() = true
+
     private val classVersion = 1
 
     data class TestMembershipPayload(
@@ -31,8 +33,8 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
      */
     private fun withChannelAndUser(block: (channelId: String, userId: String) -> Unit) {
         val run = CommonUtils.randomValue()
-        val channelId = "channel-$run"
-        val userId = "user-$run"
+        val channelId = "${DS_ID_PREFIX}channel-$run"
+        val userId = "${DS_ID_PREFIX}user-$run"
         server.dataSync.createChannel(
             classVersion = classVersion,
             channelId = channelId,
@@ -59,7 +61,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createGetAndDeleteMembership() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         val payload = TestMembershipPayload(role = "admin", custom = "value")
 
         val createResult = server.dataSync.createMembership(
@@ -105,7 +107,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
                     channelId = channelId,
                     userId = userId,
                     classVersion = classVersion,
-                    membershipId = "membership-" + CommonUtils.randomValue(),
+                    membershipId = dsId("membership"),
                     status = "active",
                     payload = payload,
                 ).sync()
@@ -161,7 +163,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createGetAllPatchUpdateAndDeleteMembership() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         server.dataSync.createMembership(
             channelId = channelId,
             userId = userId,
@@ -214,7 +216,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun patchWithIfMatchAndStaleETagThrows412() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         val createResult = server.dataSync.createMembership(
             channelId = channelId,
             userId = userId,
@@ -257,7 +259,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setWithIfMatchAndStaleETagThrows412() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         val createResult = server.dataSync.createMembership(
             channelId = channelId,
             userId = userId,
@@ -312,7 +314,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun removeWithIfMatchOnlyRemovesTheCurrentVersion() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         val createResult = server.dataSync.createMembership(
             channelId = channelId,
             userId = userId,
@@ -357,7 +359,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun patchPayloadOperationsAreApplied() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         server.dataSync.createMembership(
             channelId = channelId,
             userId = userId,
@@ -397,7 +399,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun patchWithFailingTestOpIsAtomic() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         val createResult = server.dataSync.createMembership(
             channelId = channelId,
             userId = userId,
@@ -447,7 +449,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
     @Test
     fun patchEmptyOperationsThrows() {
         try {
-            server.dataSync.updateMembership("membership-" + CommonUtils.randomValue(), emptyList()).sync()
+            server.dataSync.updateMembership(dsId("membership"), emptyList()).sync()
             Assert.fail("Expected validation to reject an empty patch operations list")
         } catch (e: PubNubException) {
             Assert.assertEquals(PubNubError.JSON_PATCH_OPERATIONS_MISSING, e.pubnubError)
@@ -456,11 +458,11 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun getMembershipsReturnsOnlyMembershipsTheTokenCanRead() = withChannelAndUser { channelId, userId ->
-        val grantedMembershipId = "membership-granted-" + CommonUtils.randomValue()
-        val ungrantedMembershipId = "membership-ungranted-" + CommonUtils.randomValue()
+        val grantedMembershipId = dsId("membership-granted")
+        val ungrantedMembershipId = dsId("membership-ungranted")
 
         // Two memberships on the same channel but different users, so both can coexist (unique per pair).
-        val otherUserId = "user-other-" + CommonUtils.randomValue()
+        val otherUserId = dsId("user-other")
         server.dataSync.createUser(
             classVersion = classVersion,
             userId = otherUserId,
@@ -520,7 +522,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
         // A client on the same keyset as `server` but without the secretKey, so it can only authenticate via
         // setToken. DataSync /memberships authorizes via `DataSyncGrant.membership` (the `datasync:memberships`
         // resource type), and the grant name is the membership id.
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         val client = createAuthorizedClient()
         val authorizedUUID = client.configuration.userId.value
 
@@ -595,7 +597,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
         // key divergence from the Channel API) must NOT authorize a membership op. Without this, a wrong
         // resource type in the SDK's PAM wiring (or a backend routing change) would slip past the happy-path
         // grants, which only prove that the matching grant works — never that a mismatching one is rejected.
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         server.dataSync.createMembership(
             channelId = channelId,
             userId = userId,
@@ -634,12 +636,12 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
         val statusA = "st-$run-a"
         val statusB = "st-$run-b"
         val statusC = "st-$run-c"
-        val idA = "membership-$run-a"
-        val idB = "membership-$run-b"
-        val idC = "membership-$run-c"
-        val userA = "user-$run-a"
-        val userB = "user-$run-b"
-        val userC = "user-$run-c"
+        val idA = "${DS_ID_PREFIX}membership-$run-a"
+        val idB = "${DS_ID_PREFIX}membership-$run-b"
+        val idC = "${DS_ID_PREFIX}membership-$run-c"
+        val userA = "${DS_ID_PREFIX}user-$run-a"
+        val userB = "${DS_ID_PREFIX}user-$run-b"
+        val userC = "${DS_ID_PREFIX}user-$run-c"
 
         listOf(userA, userB, userC).forEach {
             server.dataSync.createUser(
@@ -727,7 +729,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setCreatesAnAbsentMembershipWith201ThenReplacesWith200() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         try {
             val created = server.dataSync.setMembership(
                 membershipId = membershipId,
@@ -761,7 +763,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setWithWildcardIfMatchOnAbsentMembershipThrows412AndCreatesNothing() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         try {
             assertDataSyncError(412, PubNubError.DATASYNC_PRECONDITION_FAILED) {
                 server.dataSync.setMembership(
@@ -782,8 +784,8 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setWithMismatchedIdentityOnExistingMembershipThrows400() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
-        val otherUserId = "user-other-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
+        val otherUserId = dsId("user-other")
         server.dataSync.createUser(classVersion = classVersion, userId = otherUserId).sync()
         val createResult = server.dataSync.createMembership(
             channelId = channelId,
@@ -822,7 +824,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setWithoutCreationIdentityOnAbsentMembershipThrows400() = withChannelAndUser { _, _ ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         try {
             assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
                 server.dataSync.setMembership(membershipId = membershipId, classVersion = classVersion).sync()
@@ -837,8 +839,8 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setOnNewIdWithPairStoredUnderAnotherIdThrows409() = withChannelAndUser { channelId, userId ->
-        val existingId = "membership-" + CommonUtils.randomValue()
-        val newId = "membership-" + CommonUtils.randomValue()
+        val existingId = dsId("membership")
+        val newId = dsId("membership")
         val createResult = server.dataSync.createMembership(
             channelId = channelId,
             userId = userId,
@@ -867,7 +869,7 @@ class DataSyncMembershipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setMembershipPermissionsDependOnWhetherItCreatesOrReplaces() = withChannelAndUser { channelId, userId ->
-        val membershipId = "membership-" + CommonUtils.randomValue()
+        val membershipId = dsId("membership")
         val client = createAuthorizedClient()
         val authorizedUUID = client.configuration.userId.value
 
