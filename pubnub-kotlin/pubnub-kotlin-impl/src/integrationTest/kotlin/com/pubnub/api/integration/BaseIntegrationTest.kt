@@ -71,14 +71,15 @@ abstract class BaseIntegrationTest {
     }
 
     /**
-     * A client that lives on the same keyset as [server] (the PAM keyset) but holds no secretKey, so it can only
-     * authenticate via [PubNub.setToken]. Use this for server-granted-token tests: PAM v3 tokens are keyset-scoped,
-     * so a token minted by [server] is only valid for a client on that same keyset.
+     * A client that lives on the same keyset as [server] (the PAM keyset, or the DataSync keyset when
+     * [useDataSyncKeyset] is `true`) but holds no secretKey, so it can only authenticate via [PubNub.setToken]. Use
+     * this for server-granted-token tests: PAM v3 tokens are keyset-scoped, so a token minted by [server] is only valid
+     * for a client on that same keyset.
      */
     protected fun createAuthorizedClient(): PubNub = createPubNub {
         userId = UserId("authorized-client-${UUID.randomUUID()}")
-        subscribeKey = Keys.pamSubKey
-        publishKey = Keys.pamPubKey
+        subscribeKey = serverSubKey()
+        publishKey = serverPubKey()
         // no secretKey — the client authenticates only via setToken(...)
     }
 
@@ -107,9 +108,9 @@ abstract class BaseIntegrationTest {
     }
 
     private fun getServerPnConfiguration(action: PNConfiguration.Builder.() -> Unit = {}): PNConfiguration {
-        serverConfig.subscribeKey = Keys.pamSubKey
-        serverConfig.publishKey = Keys.pamPubKey
-        serverConfig.secretKey = Keys.pamSecKey
+        serverConfig.subscribeKey = serverSubKey()
+        serverConfig.publishKey = serverPubKey()
+        serverConfig.secretKey = serverSecKey()
         serverConfig.httpLoggingInterceptor = HttpLoggingInterceptor()
         serverConfig.action()
         return serverConfig.build()
@@ -121,6 +122,30 @@ abstract class BaseIntegrationTest {
     }
 
     private fun needsServer() = provideAuthKey() != null
+
+    private fun serverSubKey() = if (useDataSyncKeyset()) {
+        Keys.pamSubKeyDS
+    } else {
+        Keys.pamSubKey
+    }
+
+    private fun serverPubKey() = if (useDataSyncKeyset()) {
+        Keys.pamPubKeyDS
+    } else {
+        Keys.pamPubKey
+    }
+
+    private fun serverSecKey() = if (useDataSyncKeyset()) {
+        Keys.pamSecKeyDS
+    } else {
+        Keys.pamSecKey
+    }
+
+    /**
+     * `true` moves [server] and [createAuthorizedClient] to the dedicated DataSync keyset (`pamSubKeyDS` /
+     * `pamPubKeyDS` / `pamSecKeyDS`). DataSync suites override this; every other suite stays on the PAM keyset.
+     */
+    protected open fun useDataSyncKeyset(): Boolean = false
 
     protected open fun onBefore() = noAction()
 

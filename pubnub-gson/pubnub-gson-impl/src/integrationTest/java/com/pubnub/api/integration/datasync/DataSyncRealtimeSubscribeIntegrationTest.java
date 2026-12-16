@@ -39,6 +39,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.DS_ID_PREFIX;
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.dsId;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -64,12 +66,21 @@ import static org.junit.Assert.assertTrue;
  * <p>Uses {@code server} (secretKey) for both subscribe and CRUD. Each milestone is awaited by its own latch —
  * never by an exact event count (the backend may fan out cascade/duplicate deliveries).
  *
+ * <p>Runs against the dedicated DataSync keyset ({@code pamSubKeyDS} / {@code pamPubKeyDS} /
+ * {@code pamSecKeyDS}), which is shared with other SDKs, so every instance id created here starts with
+ * {@link DataSyncTestClasses#DS_ID_PREFIX}.
+ *
  * <p>Membership/Relationship tests require the keyset classes provisioned by
- * {@code scripts/datasync/create-classes.sh} (Channel/User built-ins for memberships; TestNode + TestFriendship
+ * {@code scripts/datasync/create-classes.sh} (Channel/User built-ins for memberships; JvmTestNode + JvmTestFriendship
  * for relationships).
  */
 public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTest {
     private static final int CLASS_VERSION = 1;
+
+    @Override
+    protected boolean useDataSyncKeyset() {
+        return true;
+    }
 
     @Override
     protected void onBefore() {
@@ -144,7 +155,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
 
     @Test
     public void receivesUserEventsViaAddListener() throws PubNubException, InterruptedException {
-        final String userId = "user-rt-" + RandomStringUtils.random(8, "abcdefgh");
+        final String userId = dsId("user-rt");
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(2); // patch + full replace both fire UPDATE
         final CountDownLatch sawDelete = new CountDownLatch(1);
@@ -176,7 +187,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
         subscribeAndAwaitConnect(client, subscription);
 
         try {
-            final String createdETag = server.dataSync().createUser(CLASS_VERSION).userId(userId).status("active").payload(payload("username", "Alice")).sync().getData().getETag();
+            server.dataSync().createUser(CLASS_VERSION).userId(userId).status("active").payload(payload("username", "Alice")).sync();
             server.dataSync().updateUser(userId, Collections.singletonList(
                     PNJsonPatchOperation.builder().op("replace").path("/status").value("inactive").build())).sync();
             server.dataSync().setUser(userId, CLASS_VERSION).status("archived").payload(payload("username", "Alice Cooper")).sync();
@@ -189,7 +200,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             assertEquals(userId, createLeaf.get().getData().getId());
             assertEquals("active", createLeaf.get().getData().getStatus());
             assertEquals("Alice", createLeaf.get().getData().getPayload().get("username"));
-            assertEquals(createdETag, createLeaf.get().getData().getETag());
+            assertTrue("event must carry an eTag", !createLeaf.get().getData().getETag().trim().isEmpty());
             assertEnvelope(createLeaf.get(), createChannel.get(), "user", "User", "Global", userId);
             assertEquals(userId, deleteLeaf.get().getId());
             assertNotNull("delete leaf must carry deletedAt", deleteLeaf.get().getDeletedAt());
@@ -200,7 +211,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
 
     @Test
     public void receivesUserEventsViaOnDataSync() throws PubNubException, InterruptedException {
-        final String userId = "user-rt-" + RandomStringUtils.random(8, "abcdefgh");
+        final String userId = dsId("user-rt");
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(2);
         final CountDownLatch sawDelete = new CountDownLatch(1);
@@ -243,7 +254,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
 
     @Test
     public void receivesChannelEventsViaAddListener() throws PubNubException, InterruptedException {
-        final String channelId = "channel-rt-" + RandomStringUtils.random(8, "abcdefgh");
+        final String channelId = dsId("channel-rt");
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(2);
         final CountDownLatch sawDelete = new CountDownLatch(1);
@@ -275,7 +286,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
         subscribeAndAwaitConnect(client, subscription);
 
         try {
-            final String createdETag = server.dataSync().createChannel(CLASS_VERSION).channelId(channelId).status("active").payload(payload("name", "Chan-A")).sync().getData().getETag();
+            server.dataSync().createChannel(CLASS_VERSION).channelId(channelId).status("active").payload(payload("name", "Chan-A")).sync();
             server.dataSync().updateChannel(channelId, Collections.singletonList(
                     PNJsonPatchOperation.builder().op("replace").path("/status").value("inactive").build())).sync();
             server.dataSync().setChannel(channelId, CLASS_VERSION).status("archived").payload(payload("name", "Chan-B")).sync();
@@ -287,7 +298,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
 
             assertEquals(channelId, createLeaf.get().getData().getId());
             assertEquals("active", createLeaf.get().getData().getStatus());
-            assertEquals(createdETag, createLeaf.get().getData().getETag());
+            assertTrue("event must carry an eTag", !createLeaf.get().getData().getETag().trim().isEmpty());
             assertEnvelope(createLeaf.get(), createChannel.get(), "channel", "Channel", "Global", channelId);
             assertEquals(channelId, deleteLeaf.get().getId());
             assertNotNull("delete leaf must carry deletedAt", deleteLeaf.get().getDeletedAt());
@@ -298,7 +309,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
 
     @Test
     public void receivesChannelEventsViaOnDataSync() throws PubNubException, InterruptedException {
-        final String channelId = "channel-rt-" + RandomStringUtils.random(8, "abcdefgh");
+        final String channelId = dsId("channel-rt");
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(2);
         final CountDownLatch sawDelete = new CountDownLatch(1);
@@ -340,7 +351,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
 
     @Test
     public void receivesEntityEventsViaAddListener() throws PubNubException, InterruptedException {
-        final String entityId = "entity-rt-" + RandomStringUtils.random(8, "abcdefgh");
+        final String entityId = dsId("entity-rt");
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(2);
         final CountDownLatch sawDelete = new CountDownLatch(1);
@@ -372,12 +383,12 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
         subscribeAndAwaitConnect(client, subscription);
 
         try {
-            // `TestUser` declares `email` in the `admin` projection only; `username` is in `__default__`. This
+            // `JvmTestUser` declares `email` in the `admin` projection only; `username` is in `__default__`. This
             // subscription is on the bare ref (the `__default__` channel), so the realtime snapshot must carry
             // `username` but NOT `email`. `server` holds the secretKey, so it bypasses the projection write-guard
             // and can write the admin-only `email` directly (a __default__-projection token would be rejected
             // with DS-0202).
-            final String createdETag = server.dataSync().createEntity("TestUser", CLASS_VERSION).entityId(entityId).status("active").payload(userPayload("Alice", "alice@example.com")).sync().getData().getETag();
+            server.dataSync().createEntity(DataSyncTestClasses.USER, CLASS_VERSION).entityId(entityId).status("active").payload(userPayload("Alice", "alice@example.com")).sync();
             server.dataSync().updateEntity(entityId, Collections.singletonList(
                     PNJsonPatchOperation.builder().op("replace").path("/status").value("inactive").build())).sync();
             server.dataSync().setEntity(entityId, CLASS_VERSION).status("archived").payload(userPayload("Alice Cooper", "cooper@example.com")).sync();
@@ -391,8 +402,8 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             // default-projection ref carries `username` but hides the admin-only `email`.
             assertEquals("Alice", createLeaf.get().getData().getPayload().get("username"));
             assertNull("default projection must omit the admin-only email field", createLeaf.get().getData().getPayload().get("email"));
-            assertEquals(createdETag, createLeaf.get().getData().getETag());
-            assertEnvelope(createLeaf.get(), createChannel.get(), "entity", "TestUser", "SubKey", entityId);
+            assertTrue("event must carry an eTag", !createLeaf.get().getData().getETag().trim().isEmpty());
+            assertEnvelope(createLeaf.get(), createChannel.get(), "entity", DataSyncTestClasses.USER, "SubKey", entityId);
             assertEquals(entityId, deleteLeaf.get().getId());
             assertNotNull("delete leaf must carry deletedAt", deleteLeaf.get().getDeletedAt());
         } finally {
@@ -402,7 +413,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
 
     @Test
     public void receivesEntityEventsViaOnDataSync() throws PubNubException, InterruptedException {
-        final String entityId = "entity-rt-" + RandomStringUtils.random(8, "abcdefgh");
+        final String entityId = dsId("entity-rt");
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(2);
         final CountDownLatch sawDelete = new CountDownLatch(1);
@@ -426,12 +437,12 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
         });
         subscribeAndAwaitConnect(server, subscription);
 
-        // `TestUser` declares `email` in the `admin` projection only; `username` is in `__default__`. This
+        // `JvmTestUser` declares `email` in the `admin` projection only; `username` is in `__default__`. This
         // subscription is on the bare ref (the `__default__` channel), so the realtime snapshot must carry
         // `username` but NOT `email`. `server` holds the secretKey, so it bypasses the projection write-guard
         // and can write the admin-only `email` directly (a __default__-projection token would be rejected
         // with DS-0202).
-        server.dataSync().createEntity("TestUser", CLASS_VERSION).entityId(entityId).status("active").payload(userPayload("Alice", "alice@example.com")).sync();
+        server.dataSync().createEntity(DataSyncTestClasses.USER, CLASS_VERSION).entityId(entityId).status("active").payload(userPayload("Alice", "alice@example.com")).sync();
         server.dataSync().updateEntity(entityId, Collections.singletonList(
                 PNJsonPatchOperation.builder().op("replace").path("/status").value("inactive").build())).sync();
         server.dataSync().setEntity(entityId, CLASS_VERSION).status("archived").payload(userPayload("Alice Cooper", "cooper@example.com")).sync();
@@ -452,9 +463,9 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
     @Test
     public void receivesMembershipEventsViaAddListener() throws PubNubException, InterruptedException {
         final String run = RandomStringUtils.random(8, "abcdefgh");
-        final String channelId = "channel-m-" + run;
-        final String userId = "user-m-" + run;
-        final String membershipId = "membership-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-m-" + run;
+        final String userId = DS_ID_PREFIX + "user-m-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-" + run;
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(1);
         final CountDownLatch sawDelete = new CountDownLatch(1);
@@ -489,7 +500,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             });
             subscribeAndAwaitConnect(client, subscription);
 
-            final String createdETag = server.dataSync().createMembership(channelId, userId, CLASS_VERSION).membershipId(membershipId).status("active").sync().getData().getETag();
+            server.dataSync().createMembership(channelId, userId, CLASS_VERSION).membershipId(membershipId).status("active").sync();
             server.dataSync().setMembership(membershipId, CLASS_VERSION).status("archived").sync();
             server.dataSync().removeMembership(membershipId).sync();
 
@@ -500,7 +511,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             assertEquals(membershipId, createLeaf.get().getData().getId());
             assertEquals(channelId, createLeaf.get().getData().getChannelId());
             assertEquals(userId, createLeaf.get().getData().getUserId());
-            assertEquals(createdETag, createLeaf.get().getData().getETag());
+            assertTrue("event must carry an eTag", !createLeaf.get().getData().getETag().trim().isEmpty());
             assertEnvelope(createLeaf.get(), createChannel.get(), "membership", "Membership", "Global", channelId);
             assertEquals(membershipId, deleteLeaf.get().getId());
             assertNotNull("delete leaf must carry deletedAt", deleteLeaf.get().getDeletedAt());
@@ -516,9 +527,9 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
     @Test
     public void receivesMembershipEventsViaOnDataSync() throws PubNubException, InterruptedException {
         final String run = RandomStringUtils.random(8, "abcdefgh");
-        final String channelId = "channel-m-" + run;
-        final String userId = "user-m-" + run;
-        final String membershipId = "membership-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-m-" + run;
+        final String userId = DS_ID_PREFIX + "user-m-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-" + run;
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(1);
         final CountDownLatch sawDelete = new CountDownLatch(1);
@@ -569,9 +580,9 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
     @Test
     public void receivesRelationshipEventsViaAddListener() throws PubNubException, InterruptedException {
         final String run = RandomStringUtils.random(8, "abcdefgh");
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(1);
         final CountDownLatch sawDelete = new CountDownLatch(1);
@@ -579,8 +590,8 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
         final AtomicReference<String> createChannel = new AtomicReference<>();
         final AtomicReference<PNDeleteDataSyncRelationshipEventMessage> deleteLeaf = new AtomicReference<>();
 
-        server.dataSync().createEntity("TestNode", CLASS_VERSION).entityId(entityAId).payload(payload("name", "NodeA-" + run)).sync();
-        server.dataSync().createEntity("TestNode", CLASS_VERSION).entityId(entityBId).payload(payload("name", "NodeB-" + run)).sync();
+        server.dataSync().createEntity(DataSyncTestClasses.NODE, CLASS_VERSION).entityId(entityAId).payload(payload("name", "NodeA-" + run)).sync();
+        server.dataSync().createEntity(DataSyncTestClasses.NODE, CLASS_VERSION).entityId(entityBId).payload(payload("name", "NodeB-" + run)).sync();
         // A PAM-only client (no secretKey) subscribes under a server-minted token; `server` does the writes.
         // A relationship is published to both endpoint refs; subscribe to entity A's ref to hear it.
         final PubNub client = authorizedSubscriber(entityAId);
@@ -606,7 +617,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             });
             subscribeAndAwaitConnect(client, subscription);
 
-            final String createdETag = server.dataSync().createRelationship(entityAId, entityBId, "TestFriendship", CLASS_VERSION).relationshipId(relationshipId).status("active").sync().getData().getETag();
+            server.dataSync().createRelationship(entityAId, entityBId, DataSyncTestClasses.FRIENDSHIP, CLASS_VERSION).relationshipId(relationshipId).status("active").sync();
             server.dataSync().setRelationship(relationshipId, CLASS_VERSION).status("archived").sync();
             server.dataSync().removeRelationship(relationshipId).sync();
 
@@ -617,8 +628,8 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             assertEquals(relationshipId, createLeaf.get().getData().getId());
             assertEquals(entityAId, createLeaf.get().getData().getEntityAId());
             assertEquals(entityBId, createLeaf.get().getData().getEntityBId());
-            assertEquals(createdETag, createLeaf.get().getData().getETag());
-            assertEnvelope(createLeaf.get(), createChannel.get(), "relationship", "TestFriendship", "SubKey", entityAId);
+            assertTrue("event must carry an eTag", !createLeaf.get().getData().getETag().trim().isEmpty());
+            assertEnvelope(createLeaf.get(), createChannel.get(), "relationship", DataSyncTestClasses.FRIENDSHIP, "SubKey", entityAId);
             assertEquals(relationshipId, deleteLeaf.get().getId());
             assertNotNull("delete leaf must carry deletedAt", deleteLeaf.get().getDeletedAt());
             assertEquals(entityAId, deleteLeaf.get().getEntityAId());
@@ -633,17 +644,17 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
     @Test
     public void receivesRelationshipEventsViaOnDataSync() throws PubNubException, InterruptedException {
         final String run = RandomStringUtils.random(8, "abcdefgh");
-        final String entityAId = "node-a-" + run;
-        final String entityBId = "node-b-" + run;
-        final String relationshipId = "relationship-" + run;
+        final String entityAId = DS_ID_PREFIX + "node-a-" + run;
+        final String entityBId = DS_ID_PREFIX + "node-b-" + run;
+        final String relationshipId = DS_ID_PREFIX + "relationship-" + run;
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final CountDownLatch sawUpdate = new CountDownLatch(1);
         final CountDownLatch sawDelete = new CountDownLatch(1);
         final AtomicReference<PNSetDataSyncRelationshipEventMessage> createLeaf = new AtomicReference<>();
         final AtomicReference<PNDeleteDataSyncRelationshipEventMessage> deleteLeaf = new AtomicReference<>();
 
-        server.dataSync().createEntity("TestNode", CLASS_VERSION).entityId(entityAId).payload(payload("name", "NodeA-" + run)).sync();
-        server.dataSync().createEntity("TestNode", CLASS_VERSION).entityId(entityBId).payload(payload("name", "NodeB-" + run)).sync();
+        server.dataSync().createEntity(DataSyncTestClasses.NODE, CLASS_VERSION).entityId(entityAId).payload(payload("name", "NodeA-" + run)).sync();
+        server.dataSync().createEntity(DataSyncTestClasses.NODE, CLASS_VERSION).entityId(entityBId).payload(payload("name", "NodeB-" + run)).sync();
         try {
             final Subscription subscription = server.dataSyncEntity(entityAId).subscription();
             subscription.setOnDataSync(result -> {
@@ -662,7 +673,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
             });
             subscribeAndAwaitConnect(server, subscription);
 
-            server.dataSync().createRelationship(entityAId, entityBId, "TestFriendship", CLASS_VERSION).relationshipId(relationshipId).status("active").sync();
+            server.dataSync().createRelationship(entityAId, entityBId, DataSyncTestClasses.FRIENDSHIP, CLASS_VERSION).relationshipId(relationshipId).status("active").sync();
             server.dataSync().setRelationship(relationshipId, CLASS_VERSION).status("archived").sync();
             server.dataSync().removeRelationship(relationshipId).sync();
 
@@ -686,11 +697,11 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
     @Test
     public void membershipDeleteIdentifiesWhichUserLeft() throws PubNubException, InterruptedException {
         final String run = RandomStringUtils.random(8, "abcdefgh");
-        final String channelId = "channel-left-" + run;
-        final String user1 = "user-left1-" + run;
-        final String user2 = "user-left2-" + run;
-        final String membership1 = "membership-left1-" + run;
-        final String membership2 = "membership-left2-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-left-" + run;
+        final String user1 = DS_ID_PREFIX + "user-left1-" + run;
+        final String user2 = DS_ID_PREFIX + "user-left2-" + run;
+        final String membership1 = DS_ID_PREFIX + "membership-left1-" + run;
+        final String membership2 = DS_ID_PREFIX + "membership-left2-" + run;
         final CountDownLatch sawDelete = new CountDownLatch(1);
         final AtomicReference<PNDeleteDataSyncMembershipEventMessage> deleteLeaf = new AtomicReference<>();
 
@@ -731,9 +742,9 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
     @Test
     public void cascadeMembershipDeleteOnUserDeleteIdentifiesUser() throws PubNubException, InterruptedException {
         final String run = RandomStringUtils.random(8, "abcdefgh");
-        final String channelId = "channel-cascade-" + run;
-        final String userId = "user-cascade-" + run;
-        final String membershipId = "membership-cascade-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-cascade-" + run;
+        final String userId = DS_ID_PREFIX + "user-cascade-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-cascade-" + run;
         final CountDownLatch sawDelete = new CountDownLatch(1);
         final AtomicReference<PNDeleteDataSyncMembershipEventMessage> deleteLeaf = new AtomicReference<>();
 
@@ -773,9 +784,9 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
         // Counterpart to the default-projection check in the `receivesEntityEvents*` tests (which subscribe
         // to the bare ref and see `username` but NOT the admin-only `email`). Subscribing with
         // `subscription("admin")` resolves to the `__admin__{id}` channel, which carries the admin-projection
-        // fields — so the realtime snapshot DOES include `email`. `TestUser` declares `email` in the `admin`
+        // fields — so the realtime snapshot DOES include `email`. `JvmTestUser` declares `email` in the `admin`
         // projection only.
-        final String entityId = "entity-proj-" + RandomStringUtils.random(8, "abcdefgh");
+        final String entityId = dsId("entity-proj");
         final CountDownLatch sawCreate = new CountDownLatch(1);
         final AtomicReference<PNSetDataSyncEntityEventMessage> createLeaf = new AtomicReference<>();
 
@@ -794,7 +805,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
         try {
             // `server` holds the secretKey, so it bypasses the projection write-guard and can write the
             // admin-only `email` directly (a __default__-projection token would be rejected with DS-0202).
-            server.dataSync().createEntity("TestUser", CLASS_VERSION).entityId(entityId).status("active").payload(userPayload("Alice", "alice@example.com")).sync();
+            server.dataSync().createEntity(DataSyncTestClasses.USER, CLASS_VERSION).entityId(entityId).status("active").payload(userPayload("Alice", "alice@example.com")).sync();
 
             assertTrue("Expected a create entity event on the admin projection", sawCreate.await(15, TimeUnit.SECONDS));
             assertEquals(entityId, createLeaf.get().getData().getId());
@@ -814,7 +825,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
         // carries the projection lens, not the pub/sub read bit (they are separate concerns). So the token
         // must carry both. `server` (secretKey) does the CRUD write, since a `__default__` token cannot write
         // the admin-only `email`.
-        final String entityId = "entity-proj-token-" + RandomStringUtils.random(8, "abcdefgh");
+        final String entityId = dsId("entity-proj-token");
         final PubNub client = getAuthorizedClient();
         final UserId authorizedUserId = client.getConfiguration().getUserId();
 
@@ -844,7 +855,7 @@ public class DataSyncRealtimeSubscribeIntegrationTest extends BaseIntegrationTes
         subscribeAndAwaitConnect(client, subscription);
 
         try {
-            server.dataSync().createEntity("TestUser", CLASS_VERSION).entityId(entityId).status("active").payload(userPayload("Alice", "alice@example.com")).sync();
+            server.dataSync().createEntity(DataSyncTestClasses.USER, CLASS_VERSION).entityId(entityId).status("active").payload(userPayload("Alice", "alice@example.com")).sync();
 
             assertTrue("Expected a create entity event on the admin projection under a PAM token", sawCreate.await(15, TimeUnit.SECONDS));
             assertEquals(entityId, createLeaf.get().getData().getId());

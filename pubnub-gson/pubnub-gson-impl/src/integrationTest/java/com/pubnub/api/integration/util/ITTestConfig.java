@@ -19,4 +19,14 @@ public interface ITTestConfig extends Config {
 
     @Config.Key("pamSecKey")
     String pamSecKey();
+
+    // Dedicated DataSync keyset (shared with other SDKs). Used only by tests that opt in via useDataSyncKeyset().
+    @Config.Key("pamSubKeyDS")
+    String pamSubKeyDS();
+
+    @Config.Key("pamPubKeyDS")
+    String pamPubKeyDS();
+
+    @Config.Key("pamSecKeyDS")
+    String pamSecKeyDS();
 }

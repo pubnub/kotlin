@@ -19,6 +19,16 @@ interface KeysConfig : Config {
 
     @get:Config.Key("pamSecKey")
     val pamSecKey: String
+
+    /** Dedicated DataSync keyset (shared with other SDKs). Used only by tests that opt in via `useDataSyncKeyset()`. */
+    @get:Config.Key("pamSubKeyDS")
+    val pamSubKeyDS: String
+
+    @get:Config.Key("pamPubKeyDS")
+    val pamPubKeyDS: String
+
+    @get:Config.Key("pamSecKeyDS")
+    val pamSecKeyDS: String
 }
 
 val Keys: KeysConfig = ConfigFactory.create(KeysConfig::class.java, System.getenv())

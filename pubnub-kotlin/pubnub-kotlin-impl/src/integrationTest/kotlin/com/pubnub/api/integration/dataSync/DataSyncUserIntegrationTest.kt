@@ -18,22 +18,25 @@ import org.junit.Ignore
 import org.junit.Test
 
 class DataSyncUserIntegrationTest : BaseIntegrationTest() {
+    override fun useDataSyncKeyset() = true
+
     private val classVersion = 1
-    private val userId = "user-" + CommonUtils.randomValue()
+    private val userId = dsId("user")
 
     /**
-     * On-demand maintenance, not a test: wipes every user on the keyset, so leftover rows from earlier runs (or a
-     * crashed suite) can't skew list/filter assertions. To run it, remove [org.junit.Ignore] and run just this method. Uses
-     * `server` (holds the secretKey), pages through `getUsers` and best-effort removes each id; stops when a page is
-     * empty or nothing on it could be removed.
+     * On-demand maintenance, not a test: wipes this repo's users (ids starting with [DS_ID_PREFIX]) on the DataSync
+     * keyset, so leftover rows from earlier runs (or a crashed suite) can't skew list/filter assertions. The keyset
+     * is shared with other SDKs, so rows without the prefix are never touched. To run it, remove [org.junit.Ignore]
+     * and run just this method. Uses `server` (holds the secretKey), pages through `getUsers` and best-effort
+     * removes each id; stops when a page is empty or nothing on it could be removed.
      */
     @Ignore("On-demand keyset cleanup; remove @Ignore to run")
     @Test
     fun cleanupExistingUsers() {
         while (true) {
-            val page = server.dataSync.getUsers(limit = 100).sync()
+            val page = server.dataSync.getUsers(filterFast = "id LIKE \"$DS_ID_PREFIX*\"", limit = 100).sync()
             var removed = 0
-            page.data.forEach { user ->
+            page.data.filter { it.id.startsWith(DS_ID_PREFIX) }.forEach { user ->
                 try {
                     server.dataSync.removeUser(user.id).sync()
                     removed++
@@ -156,6 +159,7 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
         // getAll -> token scoped to `get` on this specific user id
         grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.user(name = userId, get = true))
         val getAllResult = client.dataSync.getUsers(
+            filterFast = "id == \"$userId\"",
             limit = 100,
         ).sync()
         Assert.assertTrue(getAllResult.data.any { it.id == userId })
@@ -209,8 +213,10 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
     @Test
     fun getUsersReturnsOnlyUsersTheTokenCanRead() {
         // Two users created with `server` (has the secretKey, so no token needed).
-        val grantedUserId = "user-granted-" + CommonUtils.randomValue()
-        val ungrantedUserId = "user-ungranted-" + CommonUtils.randomValue()
+        // Both ids share a run prefix so the listing can be scoped to this test's rows on the shared keyset.
+        val run = CommonUtils.randomValue()
+        val grantedUserId = "${DS_ID_PREFIX}user-$run-granted"
+        val ungrantedUserId = "${DS_ID_PREFIX}user-$run-ungranted"
 
         server.dataSync.createUser(
             classVersion = classVersion,
@@ -237,7 +243,10 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
             // The server does NOT reject the whole listing; instead it returns a filtered list
             // containing only the users the token can read. The ungranted user is silently omitted
             // rather than leaking to a client that has no permission to read it.
-            val getAllResult = client.dataSync.getUsers(limit = 100).sync()
+            val getAllResult = client.dataSync.getUsers(
+                filterFast = "id LIKE \"${DS_ID_PREFIX}user-$run-*\"",
+                limit = 100,
+            ).sync()
 
             Assert.assertTrue(
                 "Expected the granted user to be present in the filtered listing",
@@ -309,6 +318,7 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
 
             // getAll -> the created user is present
             val getAllResult = server.dataSync.getUsers(
+                filterFast = "id == \"$userId\"",
                 limit = 100,
             ).sync()
             Assert.assertEquals(200, getAllResult.status)
@@ -366,9 +376,9 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
         val nameB = "user-$run-b"
         val nameC = "user-$run-c"
         val namePrefix = "user-$run-"
-        val idA = "user-$run-id-a"
-        val idB = "user-$run-id-b"
-        val idC = "user-$run-id-c"
+        val idA = "${DS_ID_PREFIX}user-$run-id-a"
+        val idB = "${DS_ID_PREFIX}user-$run-id-b"
+        val idC = "${DS_ID_PREFIX}user-$run-id-c"
 
         server.dataSync.createUser(
             classVersion = classVersion,
@@ -467,8 +477,8 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
         val run = CommonUtils.randomValue()
         val targetName = "enc-$run a+b 50%"
         val decoyName = "enc-$run a b 50%"
-        val targetId = "user-$run-enc-target"
-        val decoyId = "user-$run-enc-decoy"
+        val targetId = "${DS_ID_PREFIX}user-$run-enc-target"
+        val decoyId = "${DS_ID_PREFIX}user-$run-enc-decoy"
 
         server.dataSync.createUser(
             classVersion = classVersion,
@@ -723,7 +733,7 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
         }
     }
 
-    // The tests below use `TestSubUser` (scripts/datasync/create-classes.sh): a SubKey-level class that
+    // The tests below use `JvmTestSubUser` (scripts/datasync/create-classes.sh): a SubKey-level class that
     // `extends` the built-in Global `User` v1, inherits its `name`/`type` indexes and adds a `simple` `email`.
 
     @Test
@@ -743,13 +753,19 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(PNDataSyncClassLevel.SUBKEY.value, createResult.data.classLevel)
             Assert.assertEquals("sub@example.com", createResult.data.payload?.get("email"))
 
-            // readable both as a User and as a plain entity, with the subclass intact
+            // readable as a User with the subclass intact; the generic entity route hides the User family (404)
             val getResult = server.dataSync.getUser(userId).sync()
             Assert.assertEquals(SUBCLASS, getResult.data.className)
             Assert.assertEquals(PNDataSyncClassLevel.SUBKEY.value, getResult.data.classLevel)
-            Assert.assertEquals(SUBCLASS, server.dataSync.getEntity(userId).sync().data.className)
+            try {
+                server.dataSync.getEntity(userId).sync()
+                Assert.fail("Expected a 404 reading a User subclass through getEntity")
+            } catch (e: PubNubException) {
+                Assert.assertEquals(404, e.statusCode)
+                Assert.assertEquals(PubNubError.DATASYNC_NOT_FOUND, e.pubnubError)
+            }
 
-            // patch and full replace don't take a class, so the instance must stay a TestSubUser
+            // patch and full replace don't take a class, so the instance must stay a JvmTestSubUser
             val patchResult = server.dataSync.updateUser(
                 userId = userId,
                 operations = listOf(
@@ -774,12 +790,12 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun getUsersReturnsSubclassInstancesAsPartOfTheUserFamily() {
-        // one plain User and one TestSubUser, tagged with a run-unique `name` (inherited index) so the
+        // one plain User and one JvmTestSubUser, tagged with a run-unique `name` (inherited index) so the
         // assertions stay isolated from other users on the keyset; "plain" sorts before "sub"
         val run = CommonUtils.randomValue()
         val byName = "name LIKE \"family-$run-*\""
-        val plainId = "user-$run-plain"
-        val subId = "user-$run-sub"
+        val plainId = "${DS_ID_PREFIX}user-$run-plain"
+        val subId = "${DS_ID_PREFIX}user-$run-sub"
 
         server.dataSync.createUser(
             classVersion = classVersion,
@@ -850,8 +866,8 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
     fun subclassPropertyIsFilterableAndSortableOnlyWhenScopedToTheSubclass() {
         val run = CommonUtils.randomValue()
         val byName = "name LIKE \"email-$run-*\""
-        val idA = "user-$run-a"
-        val idB = "user-$run-b"
+        val idA = "${DS_ID_PREFIX}user-$run-a"
+        val idB = "${DS_ID_PREFIX}user-$run-b"
 
         server.dataSync.createUser(
             classVersion = classVersion,
@@ -867,7 +883,7 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
         ).sync()
 
         try {
-            // `email` is declared by TestSubUser, so filtering on it works once the list is scoped to it
+            // `email` is declared by JvmTestSubUser, so filtering on it works once the list is scoped to it
             val filtered = server.dataSync.getUsers(
                 className = SUBCLASS,
                 filterFast = "email == \"a-$run@example.com\"",
@@ -908,9 +924,13 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createAndListWithAClassOutsideTheUserFamilyThrows400() {
-        // TestNode is a root entity class, not a User subclass -> DS-0006 "is not a subclass of 'User'"
+        // JvmTestNode is a root entity class, not a User subclass -> DS-0006 "is not a subclass of 'User'"
         try {
-            server.dataSync.createUser(classVersion = classVersion, userId = userId, className = "TestNode").sync()
+            server.dataSync.createUser(
+                classVersion = classVersion,
+                userId = userId,
+                className = DataSyncTestClasses.NODE,
+            ).sync()
             Assert.fail("Expected a 400 when creating a user with a non-User class")
         } catch (e: PubNubException) {
             Assert.assertEquals(400, e.statusCode)
@@ -924,7 +944,7 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
         }
 
         try {
-            server.dataSync.getUsers(className = "TestNode").sync()
+            server.dataSync.getUsers(className = DataSyncTestClasses.NODE).sync()
             Assert.fail("Expected a 400 when listing users with a non-User class")
         } catch (e: PubNubException) {
             Assert.assertEquals(400, e.statusCode)
@@ -934,7 +954,7 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun subclassAtTheGlobalLevelThrows404() {
-        // classLevel is a hard filter and TestSubUser only exists at SubKey -> DS-0100 "class definition not found"
+        // classLevel is a hard filter and JvmTestSubUser only exists at SubKey -> DS-0100 "class definition not found"
         try {
             server.dataSync.getUsers(className = SUBCLASS, classLevel = PNDataSyncClassLevel.GLOBAL).sync()
             Assert.fail("Expected a 404 when listing a SubKey subclass at the Global level")
@@ -1112,6 +1132,6 @@ class DataSyncUserIntegrationTest : BaseIntegrationTest() {
     }
 
     private companion object {
-        const val SUBCLASS = "TestSubUser"
+        const val SUBCLASS = DataSyncTestClasses.SUB_USER
     }
 }

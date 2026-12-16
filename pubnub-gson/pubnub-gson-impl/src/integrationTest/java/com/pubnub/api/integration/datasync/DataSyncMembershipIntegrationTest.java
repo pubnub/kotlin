@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.DS_ID_PREFIX;
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.dsId;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -30,8 +32,18 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+/**
+ * Integration tests for the DataSync built-in Membership API. They run against the dedicated DataSync keyset
+ * ({@code pamSubKeyDS} / {@code pamPubKeyDS} / {@code pamSecKeyDS}), which is shared with other SDKs, so every
+ * channel / user / membership id they create starts with {@link DataSyncTestClasses#DS_ID_PREFIX}.
+ */
 public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
     private final static int classVersion = 1;
+
+    @Override
+    protected boolean useDataSyncKeyset() {
+        return true;
+    }
 
     @Override
     protected void onBefore() {
@@ -57,9 +69,9 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void createGetAndDeleteMembership() throws PubNubException {
         final String run = random();
-        final String channelId = "channel-" + run;
-        final String userId = "user-" + run;
-        final String membershipId = "membership-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-" + run;
+        final String userId = DS_ID_PREFIX + "user-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-" + run;
         createChannel(channelId);
         createUser(userId);
 
@@ -102,7 +114,7 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
             // pair, not cardinality.
             try {
                 server.dataSync().createMembership(channelId, userId, classVersion)
-                        .membershipId("membership-" + random())
+                        .membershipId(dsId("membership"))
                         .status("active")
                         .payload(payload)
                         .sync();
@@ -140,8 +152,8 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void createWithServerGeneratedId() throws PubNubException {
         final String run = random();
-        final String channelId = "channel-" + run;
-        final String userId = "user-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-" + run;
+        final String userId = DS_ID_PREFIX + "user-" + run;
         createChannel(channelId);
         createUser(userId);
 
@@ -164,9 +176,9 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void createGetAllPatchUpdateAndDeleteMembership() throws PubNubException {
         final String run = random();
-        final String channelId = "channel-" + run;
-        final String userId = "user-" + run;
-        final String membershipId = "membership-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-" + run;
+        final String userId = DS_ID_PREFIX + "user-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-" + run;
         createChannel(channelId);
         createUser(userId);
 
@@ -228,9 +240,9 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void patchWithIfMatchAndStaleETagThrows412() throws PubNubException {
         final String run = random();
-        final String channelId = "channel-" + run;
-        final String userId = "user-" + run;
-        final String membershipId = "membership-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-" + run;
+        final String userId = DS_ID_PREFIX + "user-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-" + run;
         createChannel(channelId);
         createUser(userId);
 
@@ -278,18 +290,18 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
         // Built-in fields (id, createdAt, updatedAt, status) are always filterable and sortable. Seed three
         // memberships on the same channel (distinct users) tagged with statuses a < b < c.
         final String run = random();
-        final String channelId = "channel-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-" + run;
         createChannel(channelId);
 
         final String statusA = "st-" + run + "-a";
         final String statusB = "st-" + run + "-b";
         final String statusC = "st-" + run + "-c";
-        final String idA = "membership-" + run + "-a";
-        final String idB = "membership-" + run + "-b";
-        final String idC = "membership-" + run + "-c";
-        final String userA = "user-" + run + "-a";
-        final String userB = "user-" + run + "-b";
-        final String userC = "user-" + run + "-c";
+        final String idA = DS_ID_PREFIX + "membership-" + run + "-a";
+        final String idB = DS_ID_PREFIX + "membership-" + run + "-b";
+        final String idC = DS_ID_PREFIX + "membership-" + run + "-c";
+        final String userA = DS_ID_PREFIX + "user-" + run + "-a";
+        final String userB = DS_ID_PREFIX + "user-" + run + "-b";
+        final String userC = DS_ID_PREFIX + "user-" + run + "-c";
 
         createUser(userA);
         createUser(userB);
@@ -366,9 +378,9 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void createGetPatchUpdateAndDeleteWithServerGrantedToken() throws PubNubException {
         final String run = random();
-        final String channelId = "channel-" + run;
-        final String userId = "user-" + run;
-        final String membershipId = "membership-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-" + run;
+        final String userId = DS_ID_PREFIX + "user-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-" + run;
         createChannel(channelId);
         createUser(userId);
 
@@ -443,9 +455,9 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void setCreatesAnAbsentMembershipWith201ThenReplacesWith200() throws PubNubException {
         final String run = random();
-        final String channelId = "channel-" + run;
-        final String userId = "user-" + run;
-        final String membershipId = "membership-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-" + run;
+        final String userId = DS_ID_PREFIX + "user-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-" + run;
         createChannel(channelId);
         createUser(userId);
 
@@ -486,9 +498,9 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void setWithWildcardIfMatchOnAbsentMembershipThrows412AndCreatesNothing() throws PubNubException {
         final String run = random();
-        final String channelId = "channel-" + run;
-        final String userId = "user-" + run;
-        final String membershipId = "membership-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-" + run;
+        final String userId = DS_ID_PREFIX + "user-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-" + run;
         createChannel(channelId);
         createUser(userId);
 
@@ -522,10 +534,10 @@ public class DataSyncMembershipIntegrationTest extends BaseIntegrationTest {
     @Test
     public void setWithMismatchedIdentityOnExistingMembershipThrows400() throws PubNubException {
         final String run = random();
-        final String channelId = "channel-" + run;
-        final String userId = "user-" + run;
-        final String otherUserId = "user-other-" + run;
-        final String membershipId = "membership-" + run;
+        final String channelId = DS_ID_PREFIX + "channel-" + run;
+        final String userId = DS_ID_PREFIX + "user-" + run;
+        final String otherUserId = DS_ID_PREFIX + "user-other-" + run;
+        final String membershipId = DS_ID_PREFIX + "membership-" + run;
         createChannel(channelId);
         createUser(userId);
         createUser(otherUserId);

@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.DS_ID_PREFIX;
+import static com.pubnub.api.integration.datasync.DataSyncTestClasses.dsId;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -31,9 +33,19 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+/**
+ * Integration tests for the DataSync built-in User API. They run against the dedicated DataSync keyset
+ * ({@code pamSubKeyDS} / {@code pamPubKeyDS} / {@code pamSecKeyDS}), which is shared with other SDKs, so every
+ * user id they create starts with {@link DataSyncTestClasses#DS_ID_PREFIX}.
+ */
 public class DataSyncUserIntegrationTest extends BaseIntegrationTest {
     private final static int entityClassVersion = 1;
-    private final String userId = "user-" + RandomStringUtils.random(8, "abcdefgh");
+    private final String userId = dsId("user");
+
+    @Override
+    protected boolean useDataSyncKeyset() {
+        return true;
+    }
 
     @Override
     protected void onBefore() {
@@ -152,6 +164,7 @@ public class DataSyncUserIntegrationTest extends BaseIntegrationTest {
         // getAll -> token scoped to `get` on this specific user id
         grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.user(userId).get());
         final PNDataSyncGetUsersResult getAllResult = client.dataSync().getUsers()
+                .filterFast("id == \"" + userId + "\"")
                 .limit(100)
                 .sync();
         assertNotNull(getAllResult);
@@ -233,8 +246,10 @@ public class DataSyncUserIntegrationTest extends BaseIntegrationTest {
             // The result status is the HTTP status code; the response body carries no `status`.
             assertEquals(201, created.getStatus());
 
-            // getAll -> the created user is present
+            // getAll -> the created user is present (scoped by id: other SDKs' users share the keyset, so an
+            // unscoped first page of 100 need not contain it)
             final PNDataSyncGetUsersResult getAllResult = server.dataSync().getUsers()
+                    .filterFast("id == \"" + userId + "\"")
                     .limit(100)
                     .sync();
             assertNotNull(getAllResult);
@@ -290,9 +305,9 @@ public class DataSyncUserIntegrationTest extends BaseIntegrationTest {
         final String nameB = "user-" + run + "-b";
         final String nameC = "user-" + run + "-c";
         final String namePrefix = "user-" + run + "-";
-        final String idA = "user-" + run + "-id-a";
-        final String idB = "user-" + run + "-id-b";
-        final String idC = "user-" + run + "-id-c";
+        final String idA = DS_ID_PREFIX + "user-" + run + "-id-a";
+        final String idB = DS_ID_PREFIX + "user-" + run + "-id-b";
+        final String idC = DS_ID_PREFIX + "user-" + run + "-id-c";
 
         createUserWithNameAndType(idA, nameA, "Admin");
         createUserWithNameAndType(idB, nameB, "Member");

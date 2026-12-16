@@ -35,7 +35,10 @@ The CI workflow symlinks `sdk-specifications` into `pubnub-kotlin/pubnub-kotlin-
 
 ### Test credentials
 
-`test-example.properties` documents the required keys. To run integration tests locally, copy it to `test.properties` and fill in real values, or export env vars with the same names as the property keys: `pubKey`, `subKey`, `pamPubKey`, `pamSubKey`, `pamSecKey` (case-sensitive; the integration suites read them via OWNER `System.getenv()`). The `SDK_*`-prefixed vars CI sets are read only by the `pubnub-kotlin-test` buildkonfig for KMP common tests, not by the integration suites.
+`test-example.properties` documents the required keys: `pubKey`, `subKey`, `pamPubKey`, `pamSubKey`, `pamSecKey`, plus the dedicated DataSync keyset `pamSubKeyDS`, `pamPubKeyDS`, `pamSecKeyDS`. To run integration tests locally, copy it to `test.properties` and fill in real values. Env-var fallbacks differ per suite:
+
+- Java (GSON): OWNER `System.getenv()`, env vars named exactly like the property keys (case-sensitive).
+- Kotlin (and KMP common tests): the `pubnub-kotlin-test` buildkonfig `Keys`. Base keys come from `SDK_PUB_KEY` / `SDK_SUB_KEY` / `SDK_PAM_PUB_KEY` / `SDK_PAM_SUB_KEY` / `SDK_PAM_SEC_KEY` only when `test.properties` is missing; DataSync keys fall back per key to `SDK_DS_SUB_KEY` / `SDK_DS_PUB_KEY` / `SDK_DS_SECRET_KEY`. Unset keys become `demo`.
 
 ### Multiplatform targets
 

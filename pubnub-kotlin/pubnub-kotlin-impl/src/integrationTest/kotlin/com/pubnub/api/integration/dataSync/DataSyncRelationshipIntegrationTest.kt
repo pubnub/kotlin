@@ -18,9 +18,10 @@ import org.junit.jupiter.api.TestInstance
 /**
  * Integration coverage for the general `/relationships` API. Unlike [DataSyncMembershipIntegrationTest] (which
  * targets the built-in `Membership` class, a fixed Channel↔User MANY_TO_MANY specialization), this suite uses
- * dedicated relationship classes seeded on the test keyset out-of-band — the SDK has no relationship-class
- * metadata API, so the classes are a **precondition**, provisioned via the metadata API / fixture rather than by
- * the test.
+ * dedicated relationship classes seeded out-of-band on the dedicated DataSync keyset (`pamPubKeyDS` /
+ * `pamSubKeyDS` / `pamSecKeyDS`, shared with other SDKs, hence the `Jvm` class prefix) — the SDK has no
+ * relationship-class metadata API, so the classes are a **precondition**, provisioned via the metadata API /
+ * fixture rather than by the test.
  *
  * ### Pre-seeded relationship classes (keyset preconditions)
  *
@@ -28,11 +29,11 @@ import org.junit.jupiter.api.TestInstance
  * authoritative definitions provisioned by `scripts/datasync/create-classes.sh` (see that script and its README
  * for the metadata-API payloads). Property declarations decide filter/sort behavior, so they are reproduced here.
  *
- * - Entity class **`TestNode`** (version 1) — a generic entity class used for both sides of every relationship
- *   below (`entityAClass` == `entityBClass` == `TestNode`). **No declared properties** — payload fields like
+ * - Entity class **`JvmTestNode`** (version 1) — a generic entity class used for both sides of every relationship
+ *   below (`entityAClass` == `entityBClass` == `JvmTestNode`). **No declared properties** — payload fields like
  *   `name` (used by [withTwoEntities]) are stored and returned as-is but are not filterable/sortable.
- * - Relationship class **`TestFriendship`** (version 1) — cardinality **MANY_TO_MANY**, `entityAClass` =
- *   `TestNode`, `entityBClass` = `TestNode`. Exercises the happy path (create/get/getAll/update/set/remove),
+ * - Relationship class **`JvmTestFriendship`** (version 1) — cardinality **MANY_TO_MANY**, `entityAClass` =
+ *   `JvmTestNode`, `entityBClass` = `JvmTestNode`. Exercises the happy path (create/get/getAll/update/set/remove),
  *   filtering, paging and PAM. Declares two properties:
  *
  *   | Property | Path              | valueKind | filtering  | isNullable | Projections     |
@@ -40,9 +41,9 @@ import org.junit.jupiter.api.TestInstance
  *   | `status` | `/status`         | string    | **full**   | true       | none            |
  *   | `secret` | `/payload/secret` | string    | **simple** | true       | **admin** only  |
  *
- * - Relationship class **`TestOwnership`** (version 1) — cardinality **ONE_TO_ONE**, `entityAClass` = `TestNode`,
- *   `entityBClass` = `TestNode`, **no declared properties**. Used only to make **DS-0801** (cardinality conflict)
- *   reachable — a second ONE_TO_ONE relationship on the same entity A must be rejected.
+ * - Relationship class **`JvmTestOwnership`** (version 1) — cardinality **ONE_TO_ONE**, `entityAClass` =
+ *   `JvmTestNode`, `entityBClass` = `JvmTestNode`, **no declared properties**. Used only to make **DS-0801**
+ *   (cardinality conflict) reachable — a second ONE_TO_ONE relationship on the same entity A must be rejected.
  *
  * ### Filtering tiers (why `status` is queryable two ways)
  *
@@ -56,22 +57,22 @@ import org.junit.jupiter.api.TestInstance
  *   see the record, so a `filter` assertion must poll; see [awaitRelationshipIds]).
  *
  * The built-in fields `id`, `createdAt`, `updatedAt`, and `status` behave as `full` on every class regardless of
- * declaration, so `status` is always queryable via both params. `TestFriendship` additionally declares `status`
+ * declaration, so `status` is always queryable via both params. `JvmTestFriendship` additionally declares `status`
  * `full` (which, for a built-in, only sets its projections — here none). Net effect: `filterFast == "status"`
  * reads the native Postgres column strongly-consistently ([getAllWithFilterSortLimitAndCursor]), while
  * `filter == "status"` exercises the OpenSearch path and must be polled ([getAllWithAdvancedFilterOnStatus]).
  *
  * ### Uncontrolled payload fields
  *
- * `role`/`custom` (the fields in [TestRelationshipPayload]) are **not** declared properties on `TestFriendship`.
+ * `role`/`custom` (the fields in [TestRelationshipPayload]) are **not** declared properties on `JvmTestFriendship`.
  * They round-trip through create/set/get freely but are **not** filterable or sortable.
  *
  * ### Projections
  *
  * A projection is a named, filtered view of a class's fields, carried by the PAM token (not a read parameter). It is
  * strict keep-only: a read exposes ONLY the fields the token's projection declares.
- * `TestFriendship` declares `secret` in the `admin` projection **only**, so it behaves like the entity `TestUser.email`
- * field:
+ * `JvmTestFriendship` declares `secret` in the `admin` projection **only**, so it behaves like the entity
+ * `JvmTestUser.email` field:
  * - the `admin`-projection **read** exposes `secret` but NOT `status` (which is not in the `admin` projection); the
  *   `__default__`-projection **read** exposes `status` but hides `secret`;
  * - a `__default__`-projection **write** of a payload containing `secret` is rejected with **DS-0202**;
@@ -82,19 +83,21 @@ import org.junit.jupiter.api.TestInstance
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
+    override fun useDataSyncKeyset() = true
+
     private val classVersion = 1
 
     // Seeded entity class used for both ends of every relationship below.
-    private val nodeClass = "TestNode"
+    private val nodeClass = DataSyncTestClasses.NODE
 
     // Seeded relationship classes (see the class KDoc for cardinality + entityA/entityB class).
-    private val m2mClass = "TestFriendship" // MANY_TO_MANY
-    private val oneToOneClass = "TestOwnership" // ONE_TO_ONE
+    private val m2mClass = DataSyncTestClasses.FRIENDSHIP // MANY_TO_MANY
+    private val oneToOneClass = DataSyncTestClasses.OWNERSHIP // ONE_TO_ONE
 
     data class TestRelationshipPayload(
         val role: String? = null,
         val custom: String? = null,
-        // Declared on TestFriendship in the `admin` projection ONLY (see class KDoc).
+        // Declared on JvmTestFriendship in the `admin` projection ONLY (see class KDoc).
         val secret: String? = null,
     )
 
@@ -105,8 +108,8 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
      */
     private fun withTwoEntities(block: (entityAId: String, entityBId: String) -> Unit) {
         val run = CommonUtils.randomValue()
-        val entityAId = "node-a-$run"
-        val entityBId = "node-b-$run"
+        val entityAId = "${DS_ID_PREFIX}node-a-$run"
+        val entityBId = "${DS_ID_PREFIX}node-b-$run"
         server.dataSync.createEntity(
             className = nodeClass,
             classVersion = classVersion,
@@ -135,7 +138,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createGetAndDeleteRelationship() = withTwoEntities { entityAId, entityBId ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         val payload = TestRelationshipPayload(role = "admin", custom = "value")
 
         val createResult = server.dataSync.createRelationship(
@@ -183,7 +186,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
                     entityBId = entityBId,
                     className = m2mClass,
                     classVersion = classVersion,
-                    relationshipId = "relationship-" + CommonUtils.randomValue(),
+                    relationshipId = dsId("relationship"),
                     status = "active",
                     payload = payload,
                 ).sync()
@@ -240,7 +243,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createGetAllPatchUpdateAndDeleteRelationship() = withTwoEntities { entityAId, entityBId ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         server.dataSync.createRelationship(
             entityAId = entityAId,
             entityBId = entityBId,
@@ -310,7 +313,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun patchWithIfMatchAndStaleETagThrows412() = withTwoEntities { entityAId, entityBId ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         val createResult = server.dataSync.createRelationship(
             entityAId = entityAId,
             entityBId = entityBId,
@@ -354,7 +357,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setWithIfMatchAndStaleETagThrows412() = withTwoEntities { entityAId, entityBId ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         val createResult = server.dataSync.createRelationship(
             entityAId = entityAId,
             entityBId = entityBId,
@@ -410,7 +413,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun removeWithIfMatchOnlyRemovesTheCurrentVersion() = withTwoEntities { entityAId, entityBId ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         val createResult = server.dataSync.createRelationship(
             entityAId = entityAId,
             entityBId = entityBId,
@@ -457,7 +460,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
     @Test
     fun patchPayloadOperationsAreApplied() = withTwoEntities { entityAId, entityBId ->
         // only undeclared payload fields are touched: the class-declared `status` and admin-only `secret` stay out
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         server.dataSync.createRelationship(
             entityAId = entityAId,
             entityBId = entityBId,
@@ -498,7 +501,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun patchWithFailingTestOpIsAtomic() = withTwoEntities { entityAId, entityBId ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         val createResult = server.dataSync.createRelationship(
             entityAId = entityAId,
             entityBId = entityBId,
@@ -538,10 +541,10 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createWithWrongEntityClassThrowsDs0800() = withTwoEntities { entityAId, entityBId ->
-        // DS-0800: the seeded classes declare entityAClass/entityBClass == TestNode. Point entity A at an entity
+        // DS-0800: the seeded classes declare entityAClass/entityBClass == JvmTestNode. Point entity A at an entity
         // of a different class (a Channel, class `Channel`) -> the backend's checkEntityClass rejects it.
         // DS-0800 is NOT relationship-only: POST /memberships trips the same code path.
-        val wrongClassEntityId = "channel-wrongclass-" + CommonUtils.randomValue()
+        val wrongClassEntityId = dsId("channel-wrongclass")
         server.dataSync.createChannel(
             classVersion = classVersion,
             channelId = wrongClassEntityId,
@@ -569,12 +572,12 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createSecondOneToOneOnSameEntityThrowsDs0801() = withTwoEntities { entityAId, entityBId ->
-        // DS-0801 (cardinality): the seeded `TestOwnership` class is ONE_TO_ONE, so entity A may take part in at
+        // DS-0801 (cardinality): the seeded `JvmTestOwnership` class is ONE_TO_ONE, so entity A may take part in at
         // most one such relationship. A second ONE_TO_ONE anchored on the same entity A (different entity B) must
         // be rejected with a 409. This is effectively relationship-only: /memberships (MANY_TO_MANY) skips the
         // cardinality check, so it is not reachable there.
-        val firstId = "relationship-" + CommonUtils.randomValue()
-        val otherBId = "node-b2-" + CommonUtils.randomValue()
+        val firstId = dsId("relationship")
+        val otherBId = dsId("node-b2")
         server.dataSync.createEntity(
             className = nodeClass,
             classVersion = classVersion,
@@ -596,7 +599,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
                 entityBId = otherBId,
                 className = oneToOneClass,
                 classVersion = classVersion,
-                relationshipId = "relationship-" + CommonUtils.randomValue(),
+                relationshipId = dsId("relationship"),
             ).sync()
             Assert.fail("Expected DS-0801 (409) for a second ONE_TO_ONE relationship on the same entity A")
         } catch (e: PubNubException) {
@@ -629,11 +632,11 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
     fun getRelationshipAppliesProjectionCarriedByTheToken() = withTwoEntities { entityAId, entityBId ->
         // A projection is a named, filtered view of a class's fields, carried by the PAM token (not a read
         // parameter). It is strict keep-only: a read exposes ONLY the fields the token's projection declares.
-        // `TestFriendship`'s `admin` projection declares `secret` (and nothing else), while `status` is a built-in
+        // `JvmTestFriendship`'s `admin` projection declares `secret` (and nothing else), while `status` is a built-in
         // field carried by the implicit `__default__` view. So the two views are complementary: the `admin`-projected
         // read exposes `secret` but NOT `status`; the `__default__` read exposes `status` but NOT `secret`.
         // Mirrors DataSyncEntityIntegrationTest.getEntityAppliesProjectionCarriedByTheToken.
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         server.dataSync.createRelationship(
             entityAId = entityAId,
             entityBId = entityBId,
@@ -691,7 +694,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createRelationshipUnderNonDefaultProjectionEnforcesWriteGuard() = withTwoEntities { entityAId, entityBId ->
-        // `TestFriendship` declares `secret` in the `admin` projection ONLY. The server enforces a projection
+        // `JvmTestFriendship` declares `secret` in the `admin` projection ONLY. The server enforces a projection
         // write-guard on create: a token whose projection does NOT permit a field cannot write it. So writing
         // `secret` requires an `admin`-projected create grant; a `__default__`-projected create of a payload
         // containing `secret` is rejected with DS-0202 (HTTP 403), pre-commit (nothing is persisted).
@@ -704,7 +707,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
         val authorizedUUID = client.configuration.userId.value
 
         // negative leg: __default__-projected create writing the admin-only `secret` -> 403 (DS-0202).
-        val rejectedId = "relationship-" + CommonUtils.randomValue()
+        val rejectedId = dsId("relationship")
         grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.relationship(name = rejectedId, create = true))
         try {
             client.dataSync.createRelationship(
@@ -728,7 +731,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
         // positive leg: admin-projected create of the SAME admin-only field -> succeeds. Payload must contain
         // ONLY admin-projected fields, so it carries `secret` alone.
-        val acceptedId = "relationship-" + CommonUtils.randomValue()
+        val acceptedId = dsId("relationship")
         grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.relationship(name = acceptedId, create = true, projection = "admin"))
         try {
             val createResult = client.dataSync.createRelationship(
@@ -752,7 +755,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
     @Test
     fun patchEmptyOperationsThrows() {
         try {
-            server.dataSync.updateRelationship("relationship-" + CommonUtils.randomValue(), emptyList()).sync()
+            server.dataSync.updateRelationship(dsId("relationship"), emptyList()).sync()
             Assert.fail("Expected validation to reject an empty patch operations list")
         } catch (e: PubNubException) {
             Assert.assertEquals(PubNubError.JSON_PATCH_OPERATIONS_MISSING, e.pubnubError)
@@ -761,11 +764,11 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun getRelationshipsReturnsOnlyRelationshipsTheTokenCanRead() = withTwoEntities { entityAId, entityBId ->
-        val grantedRelationshipId = "relationship-granted-" + CommonUtils.randomValue()
-        val ungrantedRelationshipId = "relationship-ungranted-" + CommonUtils.randomValue()
+        val grantedRelationshipId = dsId("relationship-granted")
+        val ungrantedRelationshipId = dsId("relationship-ungranted")
 
         // Two relationships on the same entity A but different entity B, so both can coexist on the M2M class.
-        val otherBId = "node-other-" + CommonUtils.randomValue()
+        val otherBId = dsId("node-other")
         server.dataSync.createEntity(
             className = nodeClass,
             classVersion = classVersion,
@@ -832,7 +835,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
         // A client on the same keyset as `server` but without the secretKey, so it can only authenticate via
         // setToken. DataSync /relationships authorizes via `DataSyncGrant.relationship` (the
         // `datasync:relationships` resource type), and the grant name is the relationship id.
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         val client = createAuthorizedClient()
         val authorizedUUID = client.configuration.userId.value
 
@@ -907,7 +910,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
         // /relationships authorizes against `datasync:relationships`. A grant on the SAME id but under
         // `datasync:memberships` must NOT authorize a relationship op. Namespaces are disjoint (PAM is path-based),
         // even though uniqueness is on a shared, path-agnostic pair table.
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         server.dataSync.createRelationship(
             entityAId = entityAId,
             entityBId = entityBId,
@@ -947,12 +950,12 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
         val statusA = "st-$run-a"
         val statusB = "st-$run-b"
         val statusC = "st-$run-c"
-        val idA = "relationship-$run-a"
-        val idB = "relationship-$run-b"
-        val idC = "relationship-$run-c"
-        val bA = "node-$run-a"
-        val bB = "node-$run-b"
-        val bC = "node-$run-c"
+        val idA = "${DS_ID_PREFIX}relationship-$run-a"
+        val idB = "${DS_ID_PREFIX}relationship-$run-b"
+        val idC = "${DS_ID_PREFIX}relationship-$run-c"
+        val bA = "${DS_ID_PREFIX}node-$run-a"
+        val bB = "${DS_ID_PREFIX}node-$run-b"
+        val bC = "${DS_ID_PREFIX}node-$run-c"
 
         listOf(bA, bB, bC).forEach {
             server.dataSync.createEntity(
@@ -1035,17 +1038,17 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun getAllWithAdvancedFilterOnStatus() = withTwoEntities { entityAId, _ ->
-        // OpenSearch counterpart to getAllWithFilterSortLimitAndCursor. `TestFriendship.status` is `full`, so it
+        // OpenSearch counterpart to getAllWithFilterSortLimitAndCursor. `JvmTestFriendship.status` is `full`, so it
         // is queryable via BOTH `filterFast` (Postgres, strongly consistent) and `filter` (OpenSearch). This test
         // exercises the `filter` (OpenSearch) path, which is EVENTUALLY consistent: there is a write-to-index
         // delay, so the assertion must poll with a bounded retry ([awaitRelationshipIds]) rather than read once.
         val run = CommonUtils.randomValue()
         val statusA = "adv-$run-a"
         val statusB = "adv-$run-b"
-        val idA = "relationship-$run-a"
-        val idB = "relationship-$run-b"
-        val bA = "node-$run-a"
-        val bB = "node-$run-b"
+        val idA = "${DS_ID_PREFIX}relationship-$run-a"
+        val idB = "${DS_ID_PREFIX}relationship-$run-b"
+        val bA = "${DS_ID_PREFIX}node-$run-a"
+        val bB = "${DS_ID_PREFIX}node-$run-b"
 
         listOf(bA, bB).forEach {
             server.dataSync.createEntity(
@@ -1129,7 +1132,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setCreatesAnAbsentRelationshipWith201ThenReplacesWith200() = withTwoEntities { entityAId, entityBId ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         try {
             val created = server.dataSync.setRelationship(
                 relationshipId = relationshipId,
@@ -1165,7 +1168,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setWithWildcardIfMatchOnAbsentRelationshipThrows412AndCreatesNothing() = withTwoEntities { entityAId, entityBId ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         try {
             assertDataSyncError(412, PubNubError.DATASYNC_PRECONDITION_FAILED) {
                 server.dataSync.setRelationship(
@@ -1187,7 +1190,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setWithMismatchedIdentityOnExistingRelationshipThrows400() = withTwoEntities { entityAId, entityBId ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         val createResult = server.dataSync.createRelationship(
             entityAId = entityAId,
             entityBId = entityBId,
@@ -1223,7 +1226,7 @@ class DataSyncRelationshipIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun setWithoutCreationIdentityOnAbsentRelationshipThrows400() = withTwoEntities { _, _ ->
-        val relationshipId = "relationship-" + CommonUtils.randomValue()
+        val relationshipId = dsId("relationship")
         try {
             assertDataSyncError(400, PubNubError.DATASYNC_BAD_REQUEST) {
                 server.dataSync.setRelationship(relationshipId = relationshipId, classVersion = classVersion).sync()

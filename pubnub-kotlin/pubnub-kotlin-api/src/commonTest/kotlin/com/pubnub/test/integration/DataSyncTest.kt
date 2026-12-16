@@ -13,7 +13,6 @@ import com.pubnub.api.v2.subscriptions.Subscription
 import com.pubnub.kmp.PNFuture
 import com.pubnub.kmp.createStatusListener
 import com.pubnub.test.await
-import com.pubnub.test.randomString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -44,14 +43,14 @@ private val EVENT_TIMEOUT = 5.seconds
  * `pubnub` and the real server. Skipped elsewhere (see [dataSyncE2ERunnable]): JVM is covered by the
  * `pubnub-kotlin-impl/src/integrationTest/.../dataSync/` suites, and iOS by its unit tests and the manual checklist.
  *
- * Uses the PAM keyset (`Keys.pamSubKey` / `pamPubKey` / `pamSecKey`), the same one as the JVM DataSync integration
- * tests. Keyset prerequisites: DataSync enabled; `TestNode` / `TestFriendship` provisioned by
- * `scripts/datasync/create-classes.sh`; realtime event rules for `User`, `Membership`, `TestNode`, `TestFriendship`.
+ * Uses the dedicated DataSync keyset (`Keys.pamSubKeyDS` / `pamPubKeyDS` / `pamSecKeyDS`; CI: the `SDK_DS_*`
+ * secrets), the same one as the JVM DataSync integration tests. The keyset is shared with other SDKs, so classes come
+ * from [DataSyncTestClasses] (`Jvm` prefix) and ids from [dsId] (`jvm-` prefix). Keyset prerequisites: DataSync
+ * enabled; `JvmTestNode` / `JvmTestFriendship` provisioned by `scripts/datasync/create-classes.sh`; realtime event rules
+ * for `User`, `Membership`, `JvmTestNode`, `JvmTestFriendship`.
  */
 class DataSyncTest : BaseDataSyncIntegrationTest() {
     private val dataSync get() = pubnubDataSync.dataSync
-
-    private fun newId(prefix: String) = "kmp-e2e-$prefix-${randomString()}${randomString()}"
 
     private suspend fun <T> PNFuture<T>.result(): Result<T> =
         suspendCancellableCoroutine { cont -> async { cont.resume(it) } }
@@ -79,16 +78,21 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val id = newId("entity")
+        val id = dsId("entity")
         try {
-            val created = dataSync.createEntity("TestNode", 1, entityId = id, payload = mapOf("name" to "a", "count" to 5)).await()
+            val created = dataSync.createEntity(
+                DataSyncTestClasses.NODE,
+                1,
+                entityId = id,
+                payload = mapOf("name" to "a", "count" to 5),
+            ).await()
             assertEquals(201, created.status)
-            assertEquals("TestNode", created.data.className)
+            assertEquals(DataSyncTestClasses.NODE, created.data.className)
 
             val read = dataSync.getEntity(id).await()
             assertEquals(5L, read.data.payload.number("count").toLong())
 
-            val page = dataSync.getEntities("TestNode", filterFast = "id == \"$id\"", limit = 10).await()
+            val page = dataSync.getEntities(DataSyncTestClasses.NODE, filterFast = "id == \"$id\"", limit = 10).await()
             assertTrue(page.data.any { it.id == id })
 
             // ordered ops: `test` must run before `replace` (npm 14.0.1 would have sent `test` last)
@@ -98,7 +102,7 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
             ).await()
             assertEquals(6L, updated.data.payload.number("count").toLong())
 
-            val replaced = dataSync.setEntity(id, 1, payload = mapOf("name" to "b"), className = "TestNode").await()
+            val replaced = dataSync.setEntity(id, 1, payload = mapOf("name" to "b"), className = DataSyncTestClasses.NODE).await()
             assertEquals(200, replaced.status)
             assertFalse(replaced.data.payload.orEmpty().containsKey("count"))
 
@@ -114,8 +118,8 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val userId = newId("user")
-        val channelId = newId("channel")
+        val userId = dsId("user")
+        val channelId = dsId("channel")
         try {
             assertEquals(201, dataSync.createUser(1, userId = userId, payload = mapOf("name" to "u")).await().status)
             assertEquals(userId, dataSync.getUser(userId).await().data.id)
@@ -137,22 +141,18 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         }
     }
 
+    // Membership and relationship cycles are separate tests: together they exceed Mocha's 20 s per-test cap on JS.
     @Test
-    fun membershipAndRelationshipCrudCycle() = runTest(timeout = 90.seconds) {
+    fun membershipCrudCycle() = runTest(timeout = 60.seconds) {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val userId = newId("user")
-        val channelId = newId("channel")
-        val nodeA = newId("nodeA")
-        val nodeB = newId("nodeB")
-        val membershipId = newId("membership")
-        val relationshipId = newId("relationship")
+        val userId = dsId("user")
+        val channelId = dsId("channel")
+        val membershipId = dsId("membership")
         try {
             dataSync.createUser(1, userId = userId).await()
             dataSync.createChannel(1, channelId = channelId).await()
-            dataSync.createEntity("TestNode", 1, entityId = nodeA).await()
-            dataSync.createEntity("TestNode", 1, entityId = nodeB).await()
 
             // created with a payload: a JSON Patch `add /payload/x` needs `/payload` to exist (else 400 DS-0006)
             val membership = dataSync.createMembership(
@@ -173,11 +173,28 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
                 dataSync.setMembership(membershipId, 1, channelId = channelId, userId = userId).await().status
             )
             assertEquals(200, dataSync.removeMembership(membershipId).await().status)
+        } finally {
+            // the membership is gone already on success; removing the user/channel soft-cascades it otherwise
+            cleanup({ dataSync.removeUser(userId).await() }, { dataSync.removeChannel(channelId).await() })
+        }
+    }
+
+    @Test
+    fun relationshipCrudCycle() = runTest(timeout = 60.seconds) {
+        if (!dataSyncE2ERunnable()) {
+            return@runTest
+        }
+        val nodeA = dsId("nodeA")
+        val nodeB = dsId("nodeB")
+        val relationshipId = dsId("relationship")
+        try {
+            dataSync.createEntity(DataSyncTestClasses.NODE, 1, entityId = nodeA).await()
+            dataSync.createEntity(DataSyncTestClasses.NODE, 1, entityId = nodeB).await()
 
             val relationship = dataSync.createRelationship(
                 nodeA,
                 nodeB,
-                "TestFriendship",
+                DataSyncTestClasses.FRIENDSHIP,
                 1,
                 relationshipId = relationshipId,
                 payload = mapOf("role" to "friend"),
@@ -185,22 +202,24 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
             assertEquals(201, relationship.status)
             assertEquals(nodeB, dataSync.getRelationship(relationshipId).await().data.entityBId)
             assertTrue(
-                dataSync.getRelationships("TestFriendship", entityAId = nodeA).await().data.any { it.id == relationshipId }
+                dataSync.getRelationships(DataSyncTestClasses.FRIENDSHIP, entityAId = nodeA).await().data.any { it.id == relationshipId }
             )
             dataSync.updateRelationship(relationshipId, listOf(PNJsonPatchOperation("add", "/payload/role", "r"))).await()
             assertEquals(200, dataSync.setRelationship(relationshipId, 1, payload = mapOf("role" to "r2")).await().status)
             assertEquals(
                 200,
-                dataSync.setRelationship(relationshipId, 1, entityAId = nodeA, entityBId = nodeB, className = "TestFriendship")
-                    .await().status
+                dataSync.setRelationship(
+                    relationshipId,
+                    1,
+                    entityAId = nodeA,
+                    entityBId = nodeB,
+                    className = DataSyncTestClasses.FRIENDSHIP,
+                ).await().status
             )
             assertEquals(200, dataSync.removeRelationship(relationshipId).await().status)
         } finally {
             cleanup(
-                { dataSync.removeMembership(membershipId).await() },
                 { dataSync.removeRelationship(relationshipId).await() },
-                { dataSync.removeUser(userId).await() },
-                { dataSync.removeChannel(channelId).await() },
                 { dataSync.removeEntity(nodeA).await() },
                 { dataSync.removeEntity(nodeB).await() },
             )
@@ -214,7 +233,7 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val id = newId("entity")
+        val id = dsId("entity")
         try {
             val payload = mapOf(
                 "tags" to listOf("a"),
@@ -223,7 +242,7 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
                 "flag" to true,
                 "middle" to null,
             )
-            dataSync.createEntity("TestNode", 1, entityId = id, payload = payload).await()
+            dataSync.createEntity(DataSyncTestClasses.NODE, 1, entityId = id, payload = payload).await()
             val read = assertNotNull(dataSync.getEntity(id).await().data.payload)
             assertIs<List<*>>(read["tags"])
             assertEquals("X", assertIs<Map<*, *>>(read["address"])["city"])
@@ -240,9 +259,9 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val id = newId("entity")
+        val id = dsId("entity")
         try {
-            dataSync.createEntity("TestNode", 1, entityId = id, payload = mapOf("x" to 1, "middle" to "m")).await()
+            dataSync.createEntity(DataSyncTestClasses.NODE, 1, entityId = id, payload = mapOf("x" to 1, "middle" to "m")).await()
             val ops = listOf(PNJsonPatchOperation("replace", "/payload/x", null), PNJsonPatchOperation("add", "/payload/y", "v"))
             // JS sends `"value": null`; the server applies every op
             val payload = assertNotNull(dataSync.updateEntity(id, ops).await().data.payload)
@@ -265,10 +284,15 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val id = newId("entity")
+        val id = dsId("entity")
         try {
             // rejected before I/O: JS can't send it exactly
-            val e = dataSync.createEntity("TestNode", 1, entityId = id, payload = mapOf("n" to 9_007_199_254_740_993L)).failure()
+            val e = dataSync.createEntity(
+                DataSyncTestClasses.NODE,
+                1,
+                entityId = id,
+                payload = mapOf("n" to 9_007_199_254_740_993L),
+            ).failure()
             assertEquals(0, e.statusCode)
             assertIs<IllegalArgumentException>(e.cause)
         } finally {
@@ -296,13 +320,13 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val entityId = newId("entity")
-        val userId = newId("user")
-        val channelId = newId("channel")
-        val membershipId = newId("membership")
-        val nodeA = newId("nodeA")
-        val nodeB = newId("nodeB")
-        val relationshipId = newId("relationship")
+        val entityId = dsId("entity")
+        val userId = dsId("user")
+        val channelId = dsId("channel")
+        val membershipId = dsId("membership")
+        val nodeA = dsId("nodeA")
+        val nodeB = dsId("nodeB")
+        val relationshipId = dsId("relationship")
         try {
             suspend fun pin(name: String, set: suspend () -> Triple<Int, String, String>) {
                 val (createStatus, createdAt, updatedAt) = set()
@@ -316,7 +340,7 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
             }
 
             pin("entity") {
-                dataSync.setEntity(entityId, 1, className = "TestNode").await()
+                dataSync.setEntity(entityId, 1, className = DataSyncTestClasses.NODE).await()
                     .let { Triple(it.status, it.data.createdAt, it.data.updatedAt) }
             }
             pin("user") {
@@ -329,15 +353,20 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
                 dataSync.setMembership(membershipId, 1, channelId = channelId, userId = userId).await()
                     .let { Triple(it.status, it.data.createdAt, it.data.updatedAt) }
             }
-            dataSync.createEntity("TestNode", 1, entityId = nodeA).await()
-            dataSync.createEntity("TestNode", 1, entityId = nodeB).await()
+            dataSync.createEntity(DataSyncTestClasses.NODE, 1, entityId = nodeA).await()
+            dataSync.createEntity(DataSyncTestClasses.NODE, 1, entityId = nodeB).await()
             pin("relationship") {
-                dataSync.setRelationship(relationshipId, 1, entityAId = nodeA, entityBId = nodeB, className = "TestFriendship")
-                    .await().let { Triple(it.status, it.data.createdAt, it.data.updatedAt) }
+                dataSync.setRelationship(
+                    relationshipId,
+                    1,
+                    entityAId = nodeA,
+                    entityBId = nodeB,
+                    className = DataSyncTestClasses.FRIENDSHIP,
+                ).await().let { Triple(it.status, it.data.createdAt, it.data.updatedAt) }
             }
 
             // a mismatched className on replace reaches the server (identity assertion)
-            assertEquals(400, dataSync.setEntity(entityId, 1, className = "TestFriendship").failure().statusCode)
+            assertEquals(400, dataSync.setEntity(entityId, 1, className = DataSyncTestClasses.FRIENDSHIP).failure().statusCode)
         } finally {
             cleanup(
                 { dataSync.removeRelationship(relationshipId).await() },
@@ -362,8 +391,8 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         // a blank participant id is sent as a filter that matches nothing (not dropped into an unfiltered list)
         assertTrue(dataSync.getMemberships(userId = "").await().data.isEmpty())
         assertTrue(dataSync.getMemberships(channelId = "").await().data.isEmpty())
-        assertTrue(dataSync.getRelationships("TestFriendship", entityAId = "").await().data.isEmpty())
-        assertTrue(dataSync.getRelationships("TestFriendship", entityBId = "").await().data.isEmpty())
+        assertTrue(dataSync.getRelationships(DataSyncTestClasses.FRIENDSHIP, entityAId = "").await().data.isEmpty())
+        assertTrue(dataSync.getRelationships(DataSyncTestClasses.FRIENDSHIP, entityBId = "").await().data.isEmpty())
     }
 
     // ---- realtime -----------------------------------------------------------------------------------------------
@@ -411,7 +440,7 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val userId = newId("user")
+        val userId = dsId("user")
         val events = Channel<PNDataSyncEventMessage>(Channel.UNLIMITED)
         var timetoken = 0L
         val subscription = pubnubDataSync.dataSyncUser(userId).subscription()
@@ -452,10 +481,10 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val userId = newId("user")
-        val channelId = newId("channel")
-        val directMembership = newId("membership")
-        val cascadeMembership = newId("membership")
+        val userId = dsId("user")
+        val channelId = dsId("channel")
+        val directMembership = dsId("membership")
+        val cascadeMembership = dsId("membership")
         val channelEvents = Channel<PNDataSyncEventMessage>(Channel.UNLIMITED)
         val channelSubscription = pubnubDataSync.dataSyncChannel(channelId).subscription()
         try {
@@ -487,25 +516,25 @@ class DataSyncTest : BaseDataSyncIntegrationTest() {
         if (!dataSyncE2ERunnable()) {
             return@runTest
         }
-        val nodeA = newId("nodeA")
-        val nodeB = newId("nodeB")
-        val directRelationship = newId("relationship")
-        val cascadeRelationship = newId("relationship")
+        val nodeA = dsId("nodeA")
+        val nodeB = dsId("nodeB")
+        val directRelationship = dsId("relationship")
+        val cascadeRelationship = dsId("relationship")
         val nodeEvents = Channel<PNDataSyncEventMessage>(Channel.UNLIMITED)
         val nodeSubscription = pubnubDataSync.dataSyncEntity(nodeA).subscription()
         try {
-            dataSync.createEntity("TestNode", 1, entityId = nodeA).await()
-            dataSync.createEntity("TestNode", 1, entityId = nodeB).await()
+            dataSync.createEntity(DataSyncTestClasses.NODE, 1, entityId = nodeA).await()
+            dataSync.createEntity(DataSyncTestClasses.NODE, 1, entityId = nodeB).await()
             subscribeAndAwait(nodeSubscription, nodeA, nodeEvents)
 
             // direct remove, then cascade through removeEntity(nodeB)
-            dataSync.createRelationship(nodeA, nodeB, "TestFriendship", 1, relationshipId = directRelationship).await()
+            dataSync.createRelationship(nodeA, nodeB, DataSyncTestClasses.FRIENDSHIP, 1, relationshipId = directRelationship).await()
             dataSync.removeRelationship(directRelationship).await()
             nodeEvents.awaitLeaf<PNDeleteDataSyncRelationshipEventMessage> { it.id == directRelationship }.let {
                 assertEquals(nodeA, it.entityAId)
                 assertEquals(nodeB, it.entityBId)
             }
-            dataSync.createRelationship(nodeA, nodeB, "TestFriendship", 1, relationshipId = cascadeRelationship).await()
+            dataSync.createRelationship(nodeA, nodeB, DataSyncTestClasses.FRIENDSHIP, 1, relationshipId = cascadeRelationship).await()
             dataSync.removeEntity(nodeB).await()
             nodeEvents.awaitLeaf<PNDeleteDataSyncRelationshipEventMessage> { it.id == cascadeRelationship }.let {
                 assertEquals(nodeA, it.entityAId)

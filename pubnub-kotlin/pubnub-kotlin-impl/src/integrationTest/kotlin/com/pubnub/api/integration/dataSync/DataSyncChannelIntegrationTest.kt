@@ -18,22 +18,25 @@ import org.junit.Ignore
 import org.junit.Test
 
 class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
+    override fun useDataSyncKeyset() = true
+
     private val classVersion = 1
-    private val channelId = "channel-" + CommonUtils.randomValue()
+    private val channelId = dsId("channel")
 
     /**
-     * On-demand maintenance, not a test: wipes every channel on the keyset, so leftover rows from earlier runs (or a
-     * crashed suite) can't skew list/filter assertions. To run it, remove [org.junit.Ignore] and run just this method. Uses
-     * `server` (holds the secretKey), pages through `getChannels` and best-effort removes each id; stops when a page
-     * is empty or nothing on it could be removed.
+     * On-demand maintenance, not a test: wipes this repo's channels (ids starting with [DS_ID_PREFIX]) on the
+     * DataSync keyset, so leftover rows from earlier runs (or a crashed suite) can't skew list/filter assertions.
+     * The keyset is shared with other SDKs, so rows without the prefix are never touched. To run it, remove
+     * [org.junit.Ignore] and run just this method. Uses `server` (holds the secretKey), pages through `getChannels`
+     * and best-effort removes each id; stops when a page is empty or nothing on it could be removed.
      */
     @Ignore("On-demand keyset cleanup; remove @Ignore to run")
     @Test
     fun cleanupExistingChannels() {
         while (true) {
-            val page = server.dataSync.getChannels(limit = 100).sync()
+            val page = server.dataSync.getChannels(filterFast = "id LIKE \"$DS_ID_PREFIX*\"", limit = 100).sync()
             var removed = 0
-            page.data.forEach { channel ->
+            page.data.filter { it.id.startsWith(DS_ID_PREFIX) }.forEach { channel ->
                 try {
                     server.dataSync.removeChannel(channel.id).sync()
                     removed++
@@ -162,6 +165,7 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
             // getAll -> token scoped to `get` on this specific channel id
             grantAndAuthenticate(client, authorizedUUID, DataSyncGrant.channel(name = channelId, get = true))
             val getAllResult = client.dataSync.getChannels(
+                filterFast = "id == \"$channelId\"",
                 limit = 100,
             ).sync()
             Assert.assertTrue(getAllResult.data.any { it.id == channelId })
@@ -224,8 +228,10 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
     @Test
     fun getChannelsReturnsOnlyChannelsTheTokenCanRead() {
         // Two channels created with `server` (has the secretKey, so no token needed).
-        val grantedChannelId = "channel-granted-" + CommonUtils.randomValue()
-        val ungrantedChannelId = "channel-ungranted-" + CommonUtils.randomValue()
+        // Both ids share a run prefix so the listing can be scoped to this test's rows on the shared keyset.
+        val run = CommonUtils.randomValue()
+        val grantedChannelId = "${DS_ID_PREFIX}channel-$run-granted"
+        val ungrantedChannelId = "${DS_ID_PREFIX}channel-$run-ungranted"
 
         server.dataSync.createChannel(
             classVersion = classVersion,
@@ -252,7 +258,10 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
             // The server does NOT reject the whole listing; instead it returns a filtered list containing
             // only the channels the token can read. The ungranted channel is silently omitted rather than
             // leaking to a client that has no permission to read it.
-            val getAllResult = client.dataSync.getChannels(limit = 100).sync()
+            val getAllResult = client.dataSync.getChannels(
+                filterFast = "id LIKE \"${DS_ID_PREFIX}channel-$run-*\"",
+                limit = 100,
+            ).sync()
 
             Assert.assertTrue(
                 "Expected the granted channel to be present in the filtered listing",
@@ -319,6 +328,7 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
         try {
             // getAll -> the created channel is present
             val getAllResult = server.dataSync.getChannels(
+                filterFast = "id == \"$channelId\"",
                 limit = 100,
             ).sync()
             Assert.assertTrue(getAllResult.data.any { it.id == channelId })
@@ -606,9 +616,9 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
         val nameB = "chan-$run-b"
         val nameC = "chan-$run-c"
         val namePrefix = "chan-$run-"
-        val idA = "channel-$run-a"
-        val idB = "channel-$run-b"
-        val idC = "channel-$run-c"
+        val idA = "${DS_ID_PREFIX}channel-$run-a"
+        val idB = "${DS_ID_PREFIX}channel-$run-b"
+        val idC = "${DS_ID_PREFIX}channel-$run-c"
 
         server.dataSync.createChannel(
             classVersion = classVersion,
@@ -721,7 +731,7 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
         }
     }
 
-    // The tests below use `TestSubChannel` (scripts/datasync/create-classes.sh): a SubKey-level class that
+    // The tests below use `JvmTestSubChannel` (scripts/datasync/create-classes.sh): a SubKey-level class that
     // `extends` the built-in Global `Channel` v1, inherits its `name`/`type` indexes and adds a `simple` `topic`.
 
     @Test
@@ -741,13 +751,19 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
             Assert.assertEquals(PNDataSyncClassLevel.SUBKEY.value, createResult.data.classLevel)
             Assert.assertEquals("kotlin", createResult.data.payload?.get("topic"))
 
-            // readable both as a Channel and as a plain entity, with the subclass intact
+            // readable as a Channel with the subclass intact; the generic entity route hides the Channel family (404)
             val getResult = server.dataSync.getChannel(channelId).sync()
             Assert.assertEquals(SUBCLASS, getResult.data.className)
             Assert.assertEquals(PNDataSyncClassLevel.SUBKEY.value, getResult.data.classLevel)
-            Assert.assertEquals(SUBCLASS, server.dataSync.getEntity(channelId).sync().data.className)
+            try {
+                server.dataSync.getEntity(channelId).sync()
+                Assert.fail("Expected a 404 reading a Channel subclass through getEntity")
+            } catch (e: PubNubException) {
+                Assert.assertEquals(404, e.statusCode)
+                Assert.assertEquals(PubNubError.DATASYNC_NOT_FOUND, e.pubnubError)
+            }
 
-            // patch and full replace don't take a class, so the instance must stay a TestSubChannel
+            // patch and full replace don't take a class, so the instance must stay a JvmTestSubChannel
             val patchResult = server.dataSync.updateChannel(
                 channelId = channelId,
                 operations = listOf(
@@ -772,12 +788,12 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun getChannelsReturnsSubclassInstancesAsPartOfTheChannelFamily() {
-        // one plain Channel and one TestSubChannel, tagged with a run-unique `name` (inherited index) so the
+        // one plain Channel and one JvmTestSubChannel, tagged with a run-unique `name` (inherited index) so the
         // assertions stay isolated from other channels on the keyset; "plain" sorts before "sub"
         val run = CommonUtils.randomValue()
         val byName = "name LIKE \"family-$run-*\""
-        val plainId = "channel-$run-plain"
-        val subId = "channel-$run-sub"
+        val plainId = "${DS_ID_PREFIX}channel-$run-plain"
+        val subId = "${DS_ID_PREFIX}channel-$run-sub"
 
         server.dataSync.createChannel(
             classVersion = classVersion,
@@ -853,8 +869,8 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
     fun subclassPropertyIsFilterableAndSortableOnlyWhenScopedToTheSubclass() {
         val run = CommonUtils.randomValue()
         val byName = "name LIKE \"topic-$run-*\""
-        val idA = "channel-$run-a"
-        val idB = "channel-$run-b"
+        val idA = "${DS_ID_PREFIX}channel-$run-a"
+        val idB = "${DS_ID_PREFIX}channel-$run-b"
 
         server.dataSync.createChannel(
             classVersion = classVersion,
@@ -870,7 +886,7 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
         ).sync()
 
         try {
-            // `topic` is declared by TestSubChannel, so filtering on it works once the list is scoped to it
+            // `topic` is declared by JvmTestSubChannel, so filtering on it works once the list is scoped to it
             val filtered = server.dataSync.getChannels(
                 className = SUBCLASS,
                 filterFast = "topic == \"a-$run\"",
@@ -911,12 +927,12 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun createAndListWithAClassOutsideTheChannelFamilyThrows400() {
-        // TestSubUser extends User, not Channel -> DS-0006 "is not a subclass of 'Channel'"
+        // JvmTestSubUser extends User, not Channel -> DS-0006 "is not a subclass of 'Channel'"
         try {
             server.dataSync.createChannel(
                 classVersion = classVersion,
                 channelId = channelId,
-                className = "TestSubUser",
+                className = DataSyncTestClasses.SUB_USER,
             ).sync()
             Assert.fail("Expected a 400 when creating a channel with a User subclass")
         } catch (e: PubNubException) {
@@ -931,7 +947,7 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
         }
 
         try {
-            server.dataSync.getChannels(className = "TestSubUser").sync()
+            server.dataSync.getChannels(className = DataSyncTestClasses.SUB_USER).sync()
             Assert.fail("Expected a 400 when listing channels with a User subclass")
         } catch (e: PubNubException) {
             Assert.assertEquals(400, e.statusCode)
@@ -941,7 +957,7 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
 
     @Test
     fun subclassAtTheGlobalLevelThrows404() {
-        // classLevel is a hard filter and TestSubChannel only exists at SubKey -> DS-0100 "class definition not found"
+        // classLevel is a hard filter and JvmTestSubChannel only exists at SubKey -> DS-0100 "class definition not found"
         try {
             server.dataSync.getChannels(className = SUBCLASS, classLevel = PNDataSyncClassLevel.GLOBAL).sync()
             Assert.fail("Expected a 404 when listing a SubKey subclass at the Global level")
@@ -1065,6 +1081,6 @@ class DataSyncChannelIntegrationTest : BaseIntegrationTest() {
     }
 
     private companion object {
-        const val SUBCLASS = "TestSubChannel"
+        const val SUBCLASS = DataSyncTestClasses.SUB_CHANNEL
     }
 }

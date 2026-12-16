@@ -44,6 +44,9 @@ public abstract class BaseIntegrationTest {
     private static String PAM_SUB_KEY;
     private static String PAM_PUB_KEY;
     private static String PAM_SEC_KEY;
+    private static String DS_SUB_KEY;
+    private static String DS_PUB_KEY;
+    private static String DS_SEC_KEY;
 
     public com.pubnub.api.java.PubNub pubNub;
     public com.pubnub.api.java.PubNub server;
@@ -61,6 +64,9 @@ public abstract class BaseIntegrationTest {
         PAM_SUB_KEY = itTestConfig.pamSubKey();
         PAM_PUB_KEY = itTestConfig.pamPubKey();
         PAM_SEC_KEY = itTestConfig.pamSecKey();
+        DS_SUB_KEY = itTestConfig.pamSubKeyDS();
+        DS_PUB_KEY = itTestConfig.pamPubKeyDS();
+        DS_SEC_KEY = itTestConfig.pamSecKeyDS();
     }
 
     @Before
@@ -110,17 +116,34 @@ public abstract class BaseIntegrationTest {
     }
 
     /**
-     * A client that lives on the same keyset as {@link #getServer()} (the PAM keyset) but holds no secretKey, so it
-     * can only authenticate via {@link com.pubnub.api.java.PubNub#setToken(String)}. Use this for server-granted-token
-     * tests: PAM v3 tokens are keyset-scoped, so a token minted by the server is only valid for a client on that same
-     * keyset.
+     * A client that lives on the same keyset as {@link #getServer()} (the PAM keyset, or the DataSync keyset when
+     * {@link #useDataSyncKeyset()} is {@code true}) but holds no secretKey, so it can only authenticate via
+     * {@link com.pubnub.api.java.PubNub#setToken(String)}. Use this for server-granted-token tests: PAM v3 tokens are
+     * keyset-scoped, so a token minted by the server is only valid for a client on that same keyset.
      */
     public com.pubnub.api.java.PubNub getAuthorizedClient() {
         return getPubNub(builder -> {
-            builder.subscribeKey(PAM_SUB_KEY);
-            builder.publishKey(PAM_PUB_KEY);
+            builder.subscribeKey(serverSubKey());
+            builder.publishKey(serverPubKey());
             // no secretKey — the client authenticates only via setToken(...)
         });
+    }
+
+    /**
+     * {@code true} moves {@link #getServer()} and {@link #getAuthorizedClient()} to the dedicated DataSync keyset
+     * ({@code pamSubKeyDS} / {@code pamPubKeyDS} / {@code pamSecKeyDS}). DataSync suites override this; every other
+     * suite stays on the PAM keyset.
+     */
+    protected boolean useDataSyncKeyset() {
+        return false;
+    }
+
+    private String serverSubKey() {
+        return useDataSyncKeyset() ? DS_SUB_KEY : PAM_SUB_KEY;
+    }
+
+    private String serverPubKey() {
+        return useDataSyncKeyset() ? DS_PUB_KEY : PAM_PUB_KEY;
     }
 
 //    public PubNub getPubNub(PNConfiguration pnConfiguration) {
@@ -165,12 +188,12 @@ public abstract class BaseIntegrationTest {
     private PNConfiguration getServerPnConfiguration(@Nullable Consumer<PNConfiguration.Builder> action) {
         final PNConfiguration.Builder pnConfiguration;
         try {
-            pnConfiguration = PNConfiguration.builder(new UserId("server-".concat(UUID.randomUUID().toString())), PAM_SUB_KEY);
+            pnConfiguration = PNConfiguration.builder(new UserId("server-".concat(UUID.randomUUID().toString())), serverSubKey());
         } catch (PubNubException e) {
             throw new RuntimeException(e);
         }
-        pnConfiguration.publishKey(PAM_PUB_KEY);
-        pnConfiguration.secretKey(PAM_SEC_KEY);
+        pnConfiguration.publishKey(serverPubKey());
+        pnConfiguration.secretKey(useDataSyncKeyset() ? DS_SEC_KEY : PAM_SEC_KEY);
         if (action != null) {
             action.accept(pnConfiguration);
         }
