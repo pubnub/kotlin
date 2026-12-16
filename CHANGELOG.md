@@ -1,3 +1,9 @@
+## v14.2.2
+December 16 2026
+
+#### Modified
+- Internal change - added the DataSync API to the Kotlin Multiplatform JS and iOS targets and updated the PubNub JS and Swift SDK dependencies.
+
 ## v14.2.1
 November 17 2026
 
