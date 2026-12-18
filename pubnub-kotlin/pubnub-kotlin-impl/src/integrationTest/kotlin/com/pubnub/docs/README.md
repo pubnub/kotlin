@@ -14,9 +14,9 @@ Everything goes through one script. It checks the docs env names only, never pri
 | Command | What it does | Needs keys |
 | :-- | :-- | :-- |
 | `scripts/dev/docs-snippets.sh lint [--tests X]` | Compiles both `integrationTest` source sets and runs the offline tools (`offline/`). With `--tests X` only the offline tests that match X run, for a single class | No |
-| `scripts/dev/docs-snippets.sh run [group] [--tests X]` | Runs the live tests of one group, or all groups, in both SDK modules, one module after the other | Yes |
-| `scripts/dev/docs-snippets.sh janitor` | Cleans the listed names, revokes the application-level Access Manager grant, waits until it is closed | Yes |
-| `scripts/dev/docs-snippets.sh preflight` | Reads the keyset features through the Admin API and probes the open keyset | Yes |
+| `scripts/dev/docs-snippets.sh run [group] [--sdk S] [--tests X]` | Runs the live tests of one group, or all groups, in both SDK modules in parallel (each on its own keysets). `--sdk kotlin` or `--sdk java` runs one | Yes |
+| `scripts/dev/docs-snippets.sh janitor [--sdk S]` | Cleans the listed names, revokes the application-level Access Manager grant, waits until it is closed | Yes |
+| `scripts/dev/docs-snippets.sh preflight [--sdk S]` | Reads the keyset features through the Admin API and probes the open keyset | Yes |
 | `scripts/dev/docs-snippets.sh docs-check [docs checkout]` | Classifies every docs `EmbeddedCode` tag, report only | No |
 
 `LIVE_MANIFEST_WRITE=1 scripts/dev/docs-snippets.sh lint` regenerates `coverage.json`. `LIVE_EQUIVALENCE_STRICT=1` makes every golden that is not ported yet fail the offline run (used at the end of the port).
@@ -25,16 +25,18 @@ Do not run `scripts/dev/check.sh format` on files with markers. It can change th
 
 ## Keysets and env names
 
-Three dedicated keysets, never the demo keys. There is no fallback: a missing role fails the run and names the missing env variables. Real environment variables win over the env file. The file is `LIVE_ENV_FILE`, or `.env.local` in this folder. Both are git-ignored. Copy `.env.example` and fill it in.
+Three dedicated keysets per SDK, six in total, never the demo keys. The Kotlin and the Java tests have their own keysets, so their runs can go in parallel. There is no fallback: a missing role fails the run and names the missing env variables. Real environment variables win over the env file. The file is `LIVE_ENV_FILE`, or `.env.local` in this folder, one file for both SDKs. Both are git-ignored. Copy `.env.example` and fill it in.
 
-| Role | Env names | Features |
-| :-- | :-- | :-- |
-| `open` | `PUBLISH_KEY`, `SUBSCRIBE_KEY` | No Access Manager. Message Persistence with Delete-From-History, Presence with a rule on `*`, App Context with events, Files, Stream Controller with wildcard subscribe |
-| `pam` | `PAM_PUBLISH_KEY`, `PAM_SUBSCRIBE_KEY`, `PAM_SECRET_KEY` | Access Manager with token revocation, plus the same Persistence, Presence, App Context, Files and Stream Controller settings |
-| `datasync` | `DS_PUBLISH_KEY`, `DS_SUBSCRIBE_KEY`, `DS_SECRET_KEY` | DataSync, Access Manager with token revocation, Persistence, Presence, Stream Controller |
-| `admin` | `PUBNUB_ADMIN_API_KEY` | Optional Admin API key for the keyset settings check of the preflight (read only). No test uses it, and CI does not set it |
+| Role | Kotlin env names | Java env names | Features |
+| :-- | :-- | :-- | :-- |
+| `open` | `PUBLISH_KEY`, `SUBSCRIBE_KEY` | `JAVA_PUBLISH_KEY`, `JAVA_SUBSCRIBE_KEY` | No Access Manager. Message Persistence with Delete-From-History, Presence with a rule on `*`, App Context with events, Files, Stream Controller with wildcard subscribe |
+| `pam` | `PAM_PUBLISH_KEY`, `PAM_SUBSCRIBE_KEY`, `PAM_SECRET_KEY` | `JAVA_PAM_PUBLISH_KEY`, `JAVA_PAM_SUBSCRIBE_KEY`, `JAVA_PAM_SECRET_KEY` | Access Manager with token revocation, plus the same Persistence, Presence, App Context, Files and Stream Controller settings |
+| `datasync` | `DS_PUBLISH_KEY`, `DS_SUBSCRIBE_KEY`, `DS_SECRET_KEY` | `JAVA_DS_PUBLISH_KEY`, `JAVA_DS_SUBSCRIBE_KEY`, `JAVA_DS_SECRET_KEY` | DataSync, Access Manager with token revocation, Persistence, Presence, Stream Controller |
+| `admin` | `PUBNUB_ADMIN_API_KEY` | `PUBNUB_ADMIN_API_KEY` (shared) | Optional Admin API key for the keyset settings check of the preflight (read only). No test uses it, and CI does not set it |
 
-Not secret: `DOCS_SNIPPETS_OPEN_KEYSET_ID`, `DOCS_SNIPPETS_PAM_KEYSET_ID`, `DOCS_SNIPPETS_DS_KEYSET_ID` are the keyset ids for the preflight. Switches: `LIVE_JANITOR=off` and `LIVE_PREFLIGHT=off` skip the cleanup and the feature check for single page runs, `LIVE_GROUP=<name>` selects a group.
+Which names a JVM reads (`Env.sdk`): the system property `docs.sdk` (`kotlin` or `java`) when it is set. The `docsSnippetsTest` task of each module sets it, and the `janitor` and `preflight` commands set it to work on the Java keysets from the Kotlin module. Without it, for example a test started from IntelliJ, a JVM that has the Java tree (`pubnub-gson-impl`) on its classpath reads the `JAVA_` names, any other reads the plain names. `PUBNUB_ADMIN_API_KEY` and the switches below are shared by both SDKs.
+
+Not secret: `DOCS_SNIPPETS_OPEN_KEYSET_ID`, `DOCS_SNIPPETS_PAM_KEYSET_ID`, `DOCS_SNIPPETS_DS_KEYSET_ID` (Kotlin) and `DOCS_SNIPPETS_JAVA_OPEN_KEYSET_ID`, `DOCS_SNIPPETS_JAVA_PAM_KEYSET_ID`, `DOCS_SNIPPETS_JAVA_DS_KEYSET_ID` (Java) are the keyset ids for the preflight. Switches: `LIVE_JANITOR=off` and `LIVE_PREFLIGHT=off` skip the cleanup and the feature check for single page runs, `LIVE_GROUP=<name>` selects a group.
 
 The suite prints only `set` or `missing: NAME` per role. `Redact` masks every registered key, key shapes (`pub-c-...`, `sub-c-...`, `sec-c-...`), Access Manager tokens and the `auth`, `signature` and `token` query parameters in any message the suite prints. Assertion messages never carry a key value.
 

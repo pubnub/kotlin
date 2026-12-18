@@ -225,6 +225,21 @@ class DocsToolsTest {
         assertEquals("PUBLISH_KEY", Env.actualName("PUBLISH_KEY"))
     }
 
+    /**
+     * IntelliJ's JUnit runner sets no docs.sdk. A Java test must then still pick the Java keysets, found by the Java tree
+     * on the classpath. An explicit docs.sdk always wins (the janitor and preflight run in the Kotlin module with java).
+     */
+    @Test
+    fun sdkComesFromThePropertyThenFromTheJavaTreeOnTheClasspath() {
+        assertEquals("java", Env.resolveSdk("java", javaTreePresent = false))
+        assertEquals("kotlin", Env.resolveSdk("kotlin", javaTreePresent = true))
+        assertEquals("java", Env.resolveSdk(" Java ", javaTreePresent = false))
+        assertEquals("java", Env.resolveSdk(null, javaTreePresent = true))
+        assertEquals("java", Env.resolveSdk("  ", javaTreePresent = true))
+        assertEquals("kotlin", Env.resolveSdk(null, javaTreePresent = false))
+        assertEquals("kotlin", Env.resolveSdk("", javaTreePresent = false))
+    }
+
     @Test
     fun redactMasksRegisteredValuesAndShapes() {
         Redact.register("sub-c-12345678-aaaa-bbbb-cccc-1234567890ab")

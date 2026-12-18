@@ -38,14 +38,42 @@ object Env {
     private val publishKeyNames = mapOf("open" to "PUBLISH_KEY", "pam" to "PAM_PUBLISH_KEY", "datasync" to "DS_PUBLISH_KEY")
     private val secretKeyNames = mapOf("pam" to "PAM_SECRET_KEY", "datasync" to "DS_SECRET_KEY")
 
+    /** A class of the Java tree only (pubnub-gson-impl integrationTest). The Kotlin module never has it on its classpath. */
+    private const val JAVA_TREE_MARKER = "com.pubnub.docs.support.JavaWait"
+
     /**
-     * The SDK whose keysets this JVM uses: `kotlin` (default) or `java`, from the system property `docs.sdk` that the
-     * docsSnippetsTest task of each module sets. The Java tests have their own keysets, so the Kotlin and Java runs can
-     * go in parallel. For `java` every key and keyset id name gets the prefix `JAVA_` (`JAVA_PUBLISH_KEY`,
-     * `DOCS_SNIPPETS_JAVA_OPEN_KEYSET_ID`). The Admin API key, the switches and the tool names are shared.
+     * The SDK whose keysets this JVM uses: `kotlin` or `java`, see [resolveSdk]. The Java tests have their own keysets,
+     * so the Kotlin and Java runs can go in parallel. For `java` every key and keyset id name gets the prefix `JAVA_`
+     * (`JAVA_PUBLISH_KEY`, `DOCS_SNIPPETS_JAVA_OPEN_KEYSET_ID`). The Admin API key, the switches and the tool names are
+     * shared.
      */
     @JvmStatic
-    val sdk: String = System.getProperty("docs.sdk", "kotlin").trim().lowercase().ifEmpty { "kotlin" }
+    val sdk: String = resolveSdk(System.getProperty("docs.sdk"), javaTreePresent = isJavaTreeOnClasspath())
+
+    /**
+     * The system property `docs.sdk` wins when set: the docsSnippetsTest task of each module sets it, and the janitor and
+     * preflight commands set it to run in the Kotlin module on the Java keysets. Without it (IntelliJ's JUnit runner) the
+     * SDK is `java` when the Java tree is on the classpath, else `kotlin`.
+     */
+    internal fun resolveSdk(
+        property: String?,
+        javaTreePresent: Boolean,
+    ): String {
+        val given = property?.trim()?.lowercase().orEmpty()
+        return when {
+            given.isNotEmpty() -> given
+            javaTreePresent -> "java"
+            else -> "kotlin"
+        }
+    }
+
+    private fun isJavaTreeOnClasspath(): Boolean =
+        try {
+            Class.forName(JAVA_TREE_MARKER, false, Env::class.java.classLoader)
+            true
+        } catch (e: ClassNotFoundException) {
+            false
+        }
 
     private val sdkPrefix: String =
         if (sdk == "kotlin") {
