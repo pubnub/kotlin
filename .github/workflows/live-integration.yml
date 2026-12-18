@@ -17,9 +17,10 @@ name: Live tests
 # Each group cleans the keysets before and after its tests (the janitor of the tier) and can be re-run alone.
 #
 # Integration test suites: one job per SDK (integration-kotlin, integration-java), in parallel with each other and with
-# the docs jobs. They use random names per test on their own keysets (the SDK_PUB_KEY / SDK_PAM_* secrets), so they need
-# neither the janitor nor a lock. The DataSync integration tests are excluded (-PexcludeDataSyncIntegrationTests=true)
-# until a dedicated DataSync keyset is set up for them: on the general keysets they fail with 403.
+# the docs jobs. They use random names per test on their own keysets (the SDK_PUB_KEY / SDK_PAM_* secrets, and the
+# dedicated DataSync keyset SDK_DS_* for the DataSync tests, shared with other SDKs), so they need neither the janitor
+# nor a lock. The DataSync tests need their Jvm-prefixed classes on that keyset (JvmTestNode, JvmTestFriendship, ...;
+# provisioned by scripts/datasync/create-classes.sh).
 #
 # The `suite` input of a manual run selects the docs jobs, the integration jobs or both. `sdk` applies to both suites,
 # `group` only to the docs jobs, `tests` to the selected suite (so with `tests` set, `suite` must be docs or
@@ -355,8 +356,8 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
-      # The suites read pubKey, subKey, pamPubKey, pamSubKey, pamSecKey from the environment (OWNER). There is no
-      # test.properties in CI. The DataSync tests are excluded until they get their own keyset.
+      # The suites read pubKey, subKey, pamPubKey, pamSubKey, pamSecKey and the DataSync keyset pamSubKeyDS, pamPubKeyDS,
+      # pamSecKeyDS from the environment (OWNER, test/Keys.kt). There is no test.properties in CI.
       - name: Integration tests
         env:
           pubKey: ${{ secrets.SDK_PUB_KEY }}
@@ -364,13 +365,16 @@ jobs:
           pamPubKey: ${{ secrets.SDK_PAM_PUB_KEY }}
           pamSubKey: ${{ secrets.SDK_PAM_SUB_KEY }}
           pamSecKey: ${{ secrets.SDK_PAM_SEC_KEY }}
+          pamSubKeyDS: ${{ secrets.SDK_DS_SUB_KEY }}
+          pamPubKeyDS: ${{ secrets.SDK_DS_PUB_KEY }}
+          pamSecKeyDS: ${{ secrets.SDK_DS_SECRET_KEY }}
           # Untrusted input: reaches the command only through the environment.
           TESTS: ${{ inputs.tests }}
         run: |
           if [ -n "$TESTS" ]; then
-            ./gradlew :pubnub-kotlin:pubnub-kotlin-impl:integrationTest -PexcludeDataSyncIntegrationTests=true --tests "$TESTS"
+            ./gradlew :pubnub-kotlin:pubnub-kotlin-impl:integrationTest --tests "$TESTS"
           else
-            ./gradlew :pubnub-kotlin:pubnub-kotlin-impl:integrationTest -PexcludeDataSyncIntegrationTests=true
+            ./gradlew :pubnub-kotlin:pubnub-kotlin-impl:integrationTest
           fi
       - name: Upload the test reports
         if: ${{ always() }}
@@ -411,8 +415,8 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
-      # The suites read pubKey, subKey, pamPubKey, pamSubKey, pamSecKey from the environment (OWNER). There is no
-      # test.properties in CI. The DataSync tests are excluded until they get their own keyset.
+      # The suites read pubKey, subKey, pamPubKey, pamSubKey, pamSecKey and the DataSync keyset pamSubKeyDS, pamPubKeyDS,
+      # pamSecKeyDS from the environment (OWNER, util/ITTestConfig.java). There is no test.properties in CI.
       - name: Integration tests
         env:
           pubKey: ${{ secrets.SDK_PUB_KEY }}
@@ -420,13 +424,16 @@ jobs:
           pamPubKey: ${{ secrets.SDK_PAM_PUB_KEY }}
           pamSubKey: ${{ secrets.SDK_PAM_SUB_KEY }}
           pamSecKey: ${{ secrets.SDK_PAM_SEC_KEY }}
+          pamSubKeyDS: ${{ secrets.SDK_DS_SUB_KEY }}
+          pamPubKeyDS: ${{ secrets.SDK_DS_PUB_KEY }}
+          pamSecKeyDS: ${{ secrets.SDK_DS_SECRET_KEY }}
           # Untrusted input: reaches the command only through the environment.
           TESTS: ${{ inputs.tests }}
         run: |
           if [ -n "$TESTS" ]; then
-            ./gradlew :pubnub-gson:pubnub-gson-impl:integrationTest -PexcludeDataSyncIntegrationTests=true --tests "$TESTS"
+            ./gradlew :pubnub-gson:pubnub-gson-impl:integrationTest --tests "$TESTS"
           else
-            ./gradlew :pubnub-gson:pubnub-gson-impl:integrationTest -PexcludeDataSyncIntegrationTests=true
+            ./gradlew :pubnub-gson:pubnub-gson-impl:integrationTest
           fi
       - name: Upload the test reports
         if: ${{ always() }}

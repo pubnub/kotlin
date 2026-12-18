@@ -11,7 +11,7 @@
 #   scripts/dev/check.sh unit-ios [<module>] [--tests X]   # iosSimulatorArm64Test (macOS + Xcode + CocoaPods; PubNubSwift is fetched from Git)
 #   scripts/dev/check.sh unit-js|unit-jvm [<module>] [--tests X]   # KMP jsTest / jvmTest (pass --tests: commonTest has live-network classes)
 #   scripts/dev/check.sh yarn-lock                    # kotlinUpgradeYarnLock (WRITES kotlin-js-store/yarn.lock)
-#   scripts/dev/check.sh format                      # ktlintFormat (WRITES files; run on request only)
+#   scripts/dev/check.sh format                       # ktlintFormat (WRITES files; run on request only)
 #
 # Running integration tests is intentionally NOT here (compile only compiles them); see integration-kotlin.sh /
 # integration-gson.sh, and docs-snippets.sh for the live docs samples.
@@ -62,10 +62,10 @@ for word in "$@"; do
     static)  tasks+=(ktlintCheck detekt checkstyleMain spotbugsMain) ;;  # same set as CI run-validations.yml
     compile) tasks+=(compileKotlin compileKotlinJvm compileJava compileTestKotlin compileTestKotlinJvm compileTestJava compileIntegrationTestKotlin compileIntegrationTestJava) ;;
     format)  tasks+=(ktlintFormat) ;;
-    *) sed -n '2,16p' "$0"; exit 64 ;;
+    *) sed -n '2,17p' "$0"; exit 64 ;;
   esac
   name="${name:+$name+}$word"
 done
-[ ${#tasks[@]} -eq 0 ] && { sed -n '2,16p' "$0"; exit 64; }
+[ ${#tasks[@]} -eq 0 ] && { sed -n '2,17p' "$0"; exit 64; }
 
 run_gradle "$name" . "${tasks[@]}"

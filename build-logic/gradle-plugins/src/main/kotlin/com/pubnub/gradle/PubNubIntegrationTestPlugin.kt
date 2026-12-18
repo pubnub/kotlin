@@ -25,11 +25,6 @@ class PubNubIntegrationTestPlugin : Plugin<Project> {
 
                 useJUnitPlatform()
                 exclude("com/pubnub/docs/**")
-                // -PexcludeDataSyncIntegrationTests=true skips the DataSync tests, which need a dedicated DataSync keyset
-                // (403 on the general keysets). Set only by the integration jobs of live-integration.yml.
-                if (providers.gradleProperty("excludeDataSyncIntegrationTests").orNull == "true") {
-                    exclude("com/pubnub/api/integration/dataSync/**", "com/pubnub/api/integration/datasync/**")
-                }
                 testLogging {
                     it.events("passed")
                 }
