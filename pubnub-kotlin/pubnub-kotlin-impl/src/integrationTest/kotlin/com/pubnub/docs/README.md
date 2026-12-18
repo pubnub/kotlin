@@ -23,6 +23,13 @@ Everything goes through one script. It checks the docs env names only, never pri
 
 Do not run `scripts/dev/check.sh format` on files with markers. It can change the published text of a region.
 
+## CI
+
+- Every push (and so every pull request): the "Docs snippets (compile and offline checks)" job of `run-tests.yml` compiles both `integrationTest` source sets and runs the offline tools, the same as `scripts/dev/docs-snippets.sh lint`. No keys. `scripts/dev/check.sh compile` compiles the same sources locally.
+- Live runs: the "Live tests" workflow (`.github/workflows/live-integration.yml`) runs nightly on `master` (03:30 UTC) and on demand on any branch of this repository, never on pull requests. Besides the docs groups it runs the existing Kotlin and Java integration test suites (DataSync tests excluded until they have their own keyset).
+- Run it on a branch: `gh workflow run live-integration.yml --ref <branch>`, optionally with `-f suite=docs|integration -f group=<group> -f sdk=kotlin|java -f tests=<filter>`. A `tests` filter needs `suite` docs or integration, and with integration also `sdk` kotlin or java (the two suites name their test classes differently). Run it before merging a pull request that changes behaviour a sample relies on: on the pull request only the compile and offline checks run.
+- Failures of the nightly run open or update the GitHub issue "Live tests failing" (run link and failed jobs), the next green nightly run closes it. Manual runs do not touch the issue. The integration test reports are uploaded as run artifacts for 14 days.
+
 ## Keysets and env names
 
 Three dedicated keysets per SDK, six in total, never the demo keys. The Kotlin and the Java tests have their own keysets, so their runs can go in parallel. There is no fallback: a missing role fails the run and names the missing env variables. Real environment variables win over the env file. The file is `LIVE_ENV_FILE`, or `.env.local` in this folder, one file for both SDKs. Both are git-ignored. Copy `.env.example` and fill it in.
@@ -42,7 +49,7 @@ The suite prints only `set` or `missing: NAME` per role. `Redact` masks every re
 
 ## Groups
 
-`groups.json` is data only. One group is one `LIVE_GROUP=<name>` run and, later, one job of the Live tests workflow. The Gradle task reads the group and runs only its classes in both modules.
+`groups.json` is data only. One group is one `LIVE_GROUP=<name>` run and one job per SDK of the Live tests workflow. The Gradle task reads the group and runs only its classes in both modules.
 
 | Group | Roles | Pages |
 | :-- | :-- | :-- |

@@ -5,7 +5,7 @@
 #   scripts/dev/check.sh lint                         # ktlintCheck, all modules
 #   scripts/dev/check.sh static                       # ktlintCheck detekt checkstyleMain spotbugsMain (as in CI)
 #   scripts/dev/check.sh static compile               # lint/static/compile/format can be combined in one run
-#   scripts/dev/check.sh compile                      # main + test sources, all modules
+#   scripts/dev/check.sh compile                      # main + test + integrationTest sources, all modules (compile only)
 #   scripts/dev/check.sh unit                         # all unit tests
 #   scripts/dev/check.sh unit <module> [--tests X]    # e.g. :pubnub-kotlin:pubnub-kotlin-impl --tests "com.pubnub.foo.BarTest"
 #   scripts/dev/check.sh unit-ios [<module>] [--tests X]   # iosSimulatorArm64Test (macOS + Xcode + CocoaPods; PubNubSwift is fetched from Git)
@@ -13,7 +13,8 @@
 #   scripts/dev/check.sh yarn-lock                    # kotlinUpgradeYarnLock (WRITES kotlin-js-store/yarn.lock)
 #   scripts/dev/check.sh format                      # ktlintFormat (WRITES files; run on request only)
 #
-# Integration tests are intentionally NOT here; see integration-kotlin.sh / integration-gson.sh.
+# Running integration tests is intentionally NOT here (compile only compiles them); see integration-kotlin.sh /
+# integration-gson.sh, and docs-snippets.sh for the live docs samples.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_lib.sh"
 
@@ -59,7 +60,7 @@ for word in "$@"; do
   case "$word" in
     lint)    tasks+=(ktlintCheck) ;;
     static)  tasks+=(ktlintCheck detekt checkstyleMain spotbugsMain) ;;  # same set as CI run-validations.yml
-    compile) tasks+=(compileKotlin compileKotlinJvm compileJava compileTestKotlin compileTestKotlinJvm compileTestJava) ;;
+    compile) tasks+=(compileKotlin compileKotlinJvm compileJava compileTestKotlin compileTestKotlinJvm compileTestJava compileIntegrationTestKotlin compileIntegrationTestJava) ;;
     format)  tasks+=(ktlintFormat) ;;
     *) sed -n '2,16p' "$0"; exit 64 ;;
   esac

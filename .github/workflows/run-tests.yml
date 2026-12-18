@@ -35,7 +35,8 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          # "-js" keeps this cache apart from the JVM-only Linux cache saved by live-integration.yml
+          # "-js" keeps this cache apart from the JVM-only Linux cache saved by the docs-snippets-offline job below and
+          # by live-integration.yml
           key: ${{ runner.os }}-gradle-js-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-gradle-js-
@@ -65,6 +66,49 @@ jobs:
       - name: Cancel workflow runs for commit on error
         if: failure()
         uses: ./.github/.release/actions/actions/utils/fast-jobs-failure
+  # Keyless gate for the docs samples (com.pubnub.docs): compiles both integrationTest trees (the docs samples and the
+  # existing integration tests) and runs the offline tools. No secrets, no network. The live runs of the samples are in
+  # live-integration.yml (nightly and on demand). Same command as the offline job there and
+  # `scripts/dev/docs-snippets.sh lint`.
+  docs-snippets-offline:
+    name: Docs snippets (compile and offline checks)
+    runs-on:
+      group: organization/Default
+    timeout-minutes: 30
+    # The docs tier is JVM only.
+    env:
+      ORG_GRADLE_PROJECT_ENABLE_TARGET_JS: "false"
+      ORG_GRADLE_PROJECT_ENABLE_TARGET_IOS_OTHER: "false"
+      ORG_GRADLE_PROJECT_ENABLE_TARGET_IOS_SIMULATOR_ARM64: "false"
+      ORG_GRADLE_PROJECT_ENABLE_TARGET_IOS_ALL: "false"
+    steps:
+      - name: Install JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: "zulu"
+          java-version: "21"
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          # The extractor golden test reads the removed docs modules from history (git show), so it needs the full
+          # history.
+          fetch-depth: 0
+      # The JVM-only Linux cache, same key as live-integration.yml. This job runs most often, so it saves it.
+      - name: Cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+      - name: Compile both trees and run the offline tools
+        run: |
+          ./gradlew :pubnub-kotlin:pubnub-kotlin-impl:compileIntegrationTestKotlin :pubnub-gson:pubnub-gson-impl:compileIntegrationTestJava \
+            :pubnub-kotlin:pubnub-kotlin-impl:docsSnippetsTest --tests 'com.pubnub.docs.offline.*' \
+            :pubnub-gson:pubnub-gson-impl:docsSnippetsTest --tests 'com.pubnub.docs.offline.*'
   apple-tests:
     name: Apple targets (iOS)
     runs-on:

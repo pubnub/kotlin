@@ -2,8 +2,12 @@ name: Live tests
 
 # Live docs snippet tier (pubnub-kotlin/pubnub-kotlin-impl/src/integrationTest/kotlin/com/pubnub/docs/README.md): every
 # code sample that the public Kotlin and Java SDK docs embed from this repository, run against the real PubNub service.
-# Runs on non-draft pull requests into master, and on demand. No scheduled runs. Draft pull requests run nothing. Fork
-# pull requests never get the live jobs (no secrets for fork code). Not a required check.
+# Also runs the existing Kotlin and Java integration test suites (the integrationTest task, com.pubnub.api.**).
+# Runs nightly on master and on demand ("Run workflow" or `gh workflow run live-integration.yml --ref <branch>`) on any
+# branch of this repository. Never on pull requests: every push runs only the keyless compile and offline checks of the
+# docs samples (the "Docs snippets" job of run-tests.yml). A failed nightly run opens or updates the GitHub issue
+# "Live tests failing" (report job below), and the next green nightly run closes it. Manual runs never touch the issue.
+# Not a required check and not a release gate.
 #
 # One job per API group and SDK. The groups and their test classes are in groups.json next to the tier README. The
 # offline job turns that file into the job matrix, so a new group needs no change here except the `group` input options
@@ -12,19 +16,26 @@ name: Live tests
 # at a failed group (fail-fast: false), so every group reports its own result and the run is red when any group failed.
 # Each group cleans the keysets before and after its tests (the janitor of the tier) and can be re-run alone.
 #
+# Integration test suites: one job per SDK (integration-kotlin, integration-java), in parallel with each other and with
+# the docs jobs. They use random names per test on their own keysets (the SDK_PUB_KEY / SDK_PAM_* secrets), so they need
+# neither the janitor nor a lock. The DataSync integration tests are excluded (-PexcludeDataSyncIntegrationTests=true)
+# until a dedicated DataSync keyset is set up for them: on the general keysets they fail with 403.
+#
+# The `suite` input of a manual run selects the docs jobs, the integration jobs or both. `sdk` applies to both suites,
+# `group` only to the docs jobs, `tests` to the selected suite (so with `tests` set, `suite` must be docs or
+# integration, and with integration `sdk` must be kotlin or java). A scheduled run has no inputs and runs everything.
+#
 # Secrets: the live jobs take the docs keys only from the repository secrets (SDK_DOCS_* names), passed as environment
 # variables to the steps that need them. They never come from a file: LIVE_ENV_FILE is /dev/null, so an env file left in
 # a checkout is not read. The repository is public, but only PubNub people have push access. Push access is the trust
-# boundary: a pull request from a branch of this repository runs its own code with these secrets, so it is only as
-# trusted as its author.
+# boundary: a manual run on a branch of this repository runs that branch's code with these secrets, so it is as trusted
+# as anyone with write access.
 
 on:
-  # Every pull request into master, whatever files it changes, so SDK changes are tested too. A new push to the pull
-  # request starts a new run. Marking a draft as ready for review also starts a run.
-  pull_request:
-    branches:
-      - master
-    types: [opened, synchronize, reopened, ready_for_review]
+  # 03:30 UTC daily (04:30 CET, 05:30 CEST), on the default branch. Off the top of the hour, when GitHub starts scheduled
+  # runs late.
+  schedule:
+    - cron: '30 3 * * *'
   workflow_dispatch:
     inputs:
       group:
@@ -41,7 +52,7 @@ on:
           - app-context
           - datasync
       sdk:
-        description: 'Run the Kotlin tests, the Java tests, or both.'
+        description: 'Run the Kotlin tests, the Java tests, or both (docs and integration suites).'
         required: false
         default: 'both'
         type: choice
@@ -49,20 +60,27 @@ on:
           - both
           - kotlin
           - java
+      suite:
+        description: 'Run the docs sample tests, the integration test suites, or both.'
+        required: false
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - docs
+          - integration
       tests:
-        description: 'Run only the tests that match this Gradle --tests filter, inside the selected groups. Empty runs everything.'
+        description: 'Run only the tests that match this Gradle --tests filter, inside the selected suite (needs suite docs or integration). Empty runs everything.'
         required: false
         default: ''
         type: string
 
-# One live run at a time for the whole workflow: the tier uses fixed resource names on shared keysets, so the jobs of
-# two runs must never interleave. This group never cancels in progress, because that would also cancel the run of
-# another pull request. A new push to a pull request cancels the older live runs of the same pull request through
-# cancel-superseded-live-runs.yml (a run that waits for this group cannot cancel itself). Runs that get no live jobs
-# (draft or fork pull requests) take one group per pull request and cancel their own older run.
+# One run at a time for the whole workflow: the docs tier uses fixed resource names on shared keysets, so the jobs of
+# two runs must never interleave. A run in progress is never cancelled. GitHub keeps one pending run per group, so of
+# two queued manual runs the older pending one is cancelled.
 concurrency:
-  group: ${{ (github.event_name == 'pull_request' && (github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository)) && format('kotlin-live-tests-no-live-{0}', github.ref) || 'kotlin-docs-snippets-live' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && (github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository) }}
+  group: kotlin-docs-snippets-live
+  cancel-in-progress: false
 
 defaults:
   run:
@@ -83,13 +101,30 @@ permissions:
 jobs:
   offline:
     name: Offline checks (compile, lint, plan)
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on:
       group: organization/Default
     timeout-minutes: 30
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
+      # One --tests filter cannot match both suites, and integrationTest fails when no test matches. The Kotlin and Java
+      # integration suites name their classes differently (FooIntegrationTest, FooIT), so with a filter the integration
+      # suite also needs one SDK. The docs task ignores a filter that matches nothing, so docs runs may keep sdk both.
+      - name: Check the inputs
+        env:
+          # Untrusted input: reaches the script only through the environment.
+          SUITE: ${{ inputs.suite }}
+          SDK: ${{ inputs.sdk }}
+          TESTS: ${{ inputs.tests }}
+        run: |
+          if [ -n "$TESTS" ] && [ "${SUITE:-all}" = "all" ]; then
+            echo "::error::The tests input needs suite docs or integration, not all."
+            exit 1
+          fi
+          if [ -n "$TESTS" ] && [ "$SUITE" = "integration" ] && [ "${SDK:-both}" = "both" ]; then
+            echo "::error::With suite integration, the tests input needs sdk kotlin or java, not both (the suites name their test classes differently)."
+            exit 1
+          fi
       - name: Install JDK
         uses: actions/setup-java@v4
         with:
@@ -102,7 +137,8 @@ jobs:
           # The extractor golden test reads the removed docs modules from history (git show 78e6a3118:<path>), so the
           # offline job needs the full history. The live jobs do not run that test and keep the shallow checkout.
           fetch-depth: 0
-      # The only job of this workflow that saves the Gradle cache. The live jobs restore it and never save.
+      # The only job of this workflow that saves the Gradle cache (the "Docs snippets" job of run-tests.yml saves the same
+      # key; actions/cache skips the save when the key exists). The live and integration jobs restore it and never save.
       - name: Cache
         uses: actions/cache@v4
         with:
@@ -121,7 +157,7 @@ jobs:
       - name: Plan the group jobs
         id: plan
         env:
-          # Empty on pull requests: every group. Reaches the script only through the environment.
+          # Empty on scheduled runs: every group. Reaches the script only through the environment.
           GROUP: ${{ inputs.group }}
         run: |
           matrix="$(python3 -I -c '
@@ -141,8 +177,8 @@ jobs:
       # Never read an env file: the keys come only from the repository secrets of the steps below.
       LIVE_ENV_FILE: /dev/null
     needs: [offline]
-    # Pull requests: only non-draft ones from a branch of this repository (never a fork: no secrets for fork code).
-    if: ${{ (github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)) && inputs.sdk != 'java' }}
+    # Scheduled runs have no inputs, so both SDKs and both suites run.
+    if: ${{ inputs.suite != 'integration' && inputs.sdk != 'java' }}
     runs-on:
       group: organization/Default
     timeout-minutes: 60
@@ -220,8 +256,8 @@ jobs:
       # Never read an env file: the keys come only from the repository secrets of the steps below.
       LIVE_ENV_FILE: /dev/null
     needs: [offline]
-    # Pull requests: only non-draft ones from a branch of this repository (never a fork: no secrets for fork code).
-    if: ${{ (github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository)) && inputs.sdk != 'kotlin' }}
+    # Scheduled runs have no inputs, so both SDKs and both suites run.
+    if: ${{ inputs.suite != 'integration' && inputs.sdk != 'kotlin' }}
     runs-on:
       group: organization/Default
     timeout-minutes: 60
@@ -289,4 +325,187 @@ jobs:
           DOCS_SNIPPETS_TOOL_SDK: java
         run: ./gradlew :pubnub-kotlin:pubnub-kotlin-impl:docsSnippetsTest --tests 'com.pubnub.docs.support.tools.JanitorCommandTest'
 
-  # No failure alerts (Slack or similar): the run logs in GitHub are the only signal. No artifact upload.
+  # The existing Kotlin integration test suite (com.pubnub.api.**). Random names per test, so no janitor and no lock. The
+  # offline job already compiled the integrationTest tree, so a compile error stops this job before it starts.
+  integration-kotlin:
+    name: integration-kotlin
+    needs: [offline]
+    # Scheduled runs have no inputs, so both SDKs and both suites run.
+    if: ${{ inputs.suite != 'docs' && inputs.sdk != 'java' }}
+    runs-on:
+      group: organization/Default
+    # About twice the normal time, so a stalled test fails the job instead of hanging for hours.
+    timeout-minutes: 45
+    steps:
+      - name: Install JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: "zulu"
+          java-version: "21"
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore the Gradle cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+      # The suites read pubKey, subKey, pamPubKey, pamSubKey, pamSecKey from the environment (OWNER). There is no
+      # test.properties in CI. The DataSync tests are excluded until they get their own keyset.
+      - name: Integration tests
+        env:
+          pubKey: ${{ secrets.SDK_PUB_KEY }}
+          subKey: ${{ secrets.SDK_SUB_KEY }}
+          pamPubKey: ${{ secrets.SDK_PAM_PUB_KEY }}
+          pamSubKey: ${{ secrets.SDK_PAM_SUB_KEY }}
+          pamSecKey: ${{ secrets.SDK_PAM_SEC_KEY }}
+          # Untrusted input: reaches the command only through the environment.
+          TESTS: ${{ inputs.tests }}
+        run: |
+          if [ -n "$TESTS" ]; then
+            ./gradlew :pubnub-kotlin:pubnub-kotlin-impl:integrationTest -PexcludeDataSyncIntegrationTests=true --tests "$TESTS"
+          else
+            ./gradlew :pubnub-kotlin:pubnub-kotlin-impl:integrationTest -PexcludeDataSyncIntegrationTests=true
+          fi
+      - name: Upload the test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-kotlin-reports
+          path: |
+            **/build/test-results/integrationTest/**
+            **/build/reports/tests/integrationTest/**
+          retention-days: 14
+
+  # The existing Java (GSON) integration test suite (com.pubnub.api.**). Same setup as integration-kotlin.
+  integration-java:
+    name: integration-java
+    needs: [offline]
+    # Scheduled runs have no inputs, so both SDKs and both suites run.
+    if: ${{ inputs.suite != 'docs' && inputs.sdk != 'kotlin' }}
+    runs-on:
+      group: organization/Default
+    # About twice the normal time, so a stalled test fails the job instead of hanging for hours.
+    timeout-minutes: 45
+    steps:
+      - name: Install JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: "zulu"
+          java-version: "21"
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore the Gradle cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+      # The suites read pubKey, subKey, pamPubKey, pamSubKey, pamSecKey from the environment (OWNER). There is no
+      # test.properties in CI. The DataSync tests are excluded until they get their own keyset.
+      - name: Integration tests
+        env:
+          pubKey: ${{ secrets.SDK_PUB_KEY }}
+          subKey: ${{ secrets.SDK_SUB_KEY }}
+          pamPubKey: ${{ secrets.SDK_PAM_PUB_KEY }}
+          pamSubKey: ${{ secrets.SDK_PAM_SUB_KEY }}
+          pamSecKey: ${{ secrets.SDK_PAM_SEC_KEY }}
+          # Untrusted input: reaches the command only through the environment.
+          TESTS: ${{ inputs.tests }}
+        run: |
+          if [ -n "$TESTS" ]; then
+            ./gradlew :pubnub-gson:pubnub-gson-impl:integrationTest -PexcludeDataSyncIntegrationTests=true --tests "$TESTS"
+          else
+            ./gradlew :pubnub-gson:pubnub-gson-impl:integrationTest -PexcludeDataSyncIntegrationTests=true
+          fi
+      - name: Upload the test reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-java-reports
+          path: |
+            **/build/test-results/integrationTest/**
+            **/build/reports/tests/integrationTest/**
+          retention-days: 14
+
+  # Nightly runs only: a failed run opens the issue "Live tests failing" or comments on it, a green run closes it. The
+  # comments name the failed jobs (`kotlin messaging`, `integration-java`, ...), so they are also the stability log of
+  # the integration suites. A cancelled run does nothing (!cancelled()). A single job that was cancelled, for example
+  # by its timeout, counts as failed. Manual runs never touch the issue: whoever started them watches the run.
+  report:
+    name: Report the nightly result
+    needs: [offline, live-kotlin, live-java, integration-kotlin, integration-java]
+    if: ${{ !cancelled() && github.event_name == 'schedule' }}
+    runs-on:
+      group: organization/Default
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - name: Open, update or close the issue
+        uses: actions/github-script@v7
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        with:
+          script: |
+            const title = 'Live tests failing';
+            const { owner, repo } = context.repo;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const date = new Date().toISOString().slice(0, 10);
+            const needs = JSON.parse(process.env.NEEDS);
+            const failed = Object.entries(needs).some(([, job]) => job.result === 'failure' || job.result === 'cancelled');
+
+            // Matrix jobs (one per docs group) are reported by their own name, from the jobs of this run attempt.
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRunAttempt, {
+              owner,
+              repo,
+              run_id: context.runId,
+              attempt_number: Number(process.env.GITHUB_RUN_ATTEMPT),
+              per_page: 100,
+            });
+            const failedNames = jobs
+              .filter((job) => ['failure', 'cancelled', 'timed_out'].includes(job.conclusion))
+              .map((job) => job.name);
+
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: 'open',
+              creator: 'github-actions[bot]',
+              per_page: 100,
+            });
+            const issue = issues.find((item) => item.title === title && !item.pull_request);
+
+            if (failed) {
+              const names = failedNames.length ? failedNames.map((name) => `- ${name}`).join('\n') : '- (see the run)';
+              const body = `Nightly run of ${date} failed: ${runUrl}\n\nFailed jobs:\n${names}`;
+              if (issue) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body });
+                core.info(`Commented on issue #${issue.number}`);
+              } else {
+                const created = await github.rest.issues.create({ owner, repo, title, body });
+                core.info(`Opened issue #${created.data.number}`);
+              }
+            } else if (issue) {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issue.number,
+                body: `Passing again in the nightly run of ${date}: ${runUrl}`,
+              });
+              await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed' });
+              core.info(`Closed issue #${issue.number}`);
+            } else {
+              core.info('All jobs passed, no open issue.');
+            }
