@@ -210,7 +210,13 @@ class PubNubImpl(val jsPubNub: PubNubJs) : PubNub {
     }
 
     override fun reconnect(timetoken: Long) {
-        jsPubNub.reconnect(createJsObject { this.timetoken = timetoken.toString() })
+        jsPubNub.reconnect(
+            createJsObject {
+                if (timetoken != 0L) {
+                    this.timetoken = timetoken.toString()
+                }
+            }
+        )
     }
 
     override fun disconnect() {
