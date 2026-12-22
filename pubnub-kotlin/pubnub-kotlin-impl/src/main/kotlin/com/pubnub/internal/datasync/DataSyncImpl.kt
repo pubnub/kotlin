@@ -217,10 +217,10 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
             pubnub = pubnub,
             userId = userId,
             classVersion = classVersion,
-            status = className,
+            status = status,
             payload = payload,
             ifMatch = ifMatch,
-            className = status,
+            className = className,
             classLevel = classLevel,
         )
     }
@@ -239,10 +239,10 @@ class DataSyncImpl(private val pubnub: PubNubImpl) : DataSync {
     ): CreateChannel {
         return CreateChannelEndpoint(
             pubnub = pubnub,
-            className = channelId,
+            className = className,
             classVersion = classVersion,
             classLevel = classLevel,
-            channelId = className,
+            channelId = channelId,
             status = status,
             payload = payload,
         )
