@@ -115,10 +115,10 @@ sdks:
                   is-required: Required
                 -
                   name: json
-                  min-version: "20240303"
-                  location: https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar
+                  min-version: "20260814"
+                  location: https://repo.maven.apache.org/maven2/org/json/json/20260814/json-20260814.jar
                   license: Public Domain
-                  license-url: https://github.com/stleary/JSON-java/blob/20240303/LICENSE
+                  license-url: https://github.com/stleary/JSON-java/blob/20260814/LICENSE
                   is-required: Required
                 -
                   name: cbor
