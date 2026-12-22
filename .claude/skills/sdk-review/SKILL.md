@@ -1,11 +1,11 @@
 ---
 name: sdk-review
-description: PubNub Kotlin/Java SDK code review — applies the shared review rules from .claude/review-rules.md and the public-API discipline from CLAUDE.md. Asks whether to review the full branch vs master or only uncommitted changes, then produces a read-only report (no edits).
+description: PubNub Kotlin/Java SDK code review — applies the shared review rules from .claude/review-rules.md and the public-API discipline from AGENTS.md. Asks whether to review the full branch vs master or only uncommitted changes, then produces a read-only report (no edits).
 ---
 
 # sdk-review
 
-A repo-specific, **read-only** code review for this dual-SDK codebase (Kotlin Multiplatform + Java/GSON, sharing `pubnub-kotlin-impl`). Rules come from `.claude/review-rules.md` (tone, path filters, path-specific rules) and `CLAUDE.md` ("Architecture" + "Public-API discipline"). Read `.claude/review-rules.md` before Step 2. Treat those two files as the source of truth — if they ever conflict with this skill, they win.
+A repo-specific, **read-only** code review for this dual-SDK codebase (Kotlin Multiplatform + Java/GSON, sharing `pubnub-kotlin-impl`). Rules come from `.claude/review-rules.md` (scope, tone, severity, checks CI doesn't catch, path filters, path-specific rules, what not to report) and `AGENTS.md` ("Architecture" + "Public-API discipline"). Read `.claude/review-rules.md` before Step 2. Treat those two files as the source of truth — if they ever conflict with this skill, they win.
 
 ## Non-goals (hard constraints)
 
@@ -95,10 +95,10 @@ Produce a single Markdown report as your final message. **No code edits, no `Wri
 - <files skipped by path filters, with one-line reason each>
 ```
 
-Severity guide:
-- **Blocker** — public-API behavior break without restoration path; thread-safety bug; security issue; broken `expect`/`actual`; build/publication misconfiguration.
-- **Major** — likely correctness or perf bug, leak, missing KDoc on a public default-value change.
-- **Minor** — style, naming, redundant code, suboptimal but correct.
-- **Nit** — cosmetic.
+Severity guide: use the "Severity" section of `.claude/review-rules.md`, mapped as follows:
+- **Blocker** — `critical` and `high`.
+- **Major** — `major`.
+- **Minor** — `minor`.
+- **Nit** — `nitpick`.
 
 If the diff is empty after filtering, say so plainly and stop — do not invent findings.

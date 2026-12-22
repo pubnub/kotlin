@@ -18,9 +18,9 @@ permissions:
 jobs:
   review:
     name: Run review
-    if: false && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
     runs-on:
-      group: macos-gh
+      group: organization/Default
     timeout-minutes: 20
     outputs:
       findings: ${{ steps.review.outputs.findings }}
@@ -52,6 +52,7 @@ jobs:
           bedrock-role-arn: ${{ secrets.BEDROCK_ROLE_ARN }}
           bedrock-region: ${{ secrets.BEDROCK_REGION }}
           model: ${{ secrets.CODEX_MODEL }}
+          review-file: .claude/review-rules.md
 
   post:
     name: Post findings as PR review comments
@@ -61,7 +62,7 @@ jobs:
       group: organization/Default
     timeout-minutes: 10
     permissions:
-      contents: write
+      contents: write # needed to resolve review threads; pull-requests: write is not enough
       pull-requests: write
     steps:
       - name: Checkout review action
