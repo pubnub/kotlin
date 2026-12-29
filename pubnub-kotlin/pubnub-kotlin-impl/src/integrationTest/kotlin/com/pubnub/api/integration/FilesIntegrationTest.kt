@@ -6,6 +6,7 @@ import com.pubnub.api.crypto.CryptoModule
 import com.pubnub.api.enums.PNStatusCategory
 import com.pubnub.api.models.consumer.PNStatus
 import com.pubnub.api.models.consumer.files.PNFileUploadResult
+import com.pubnub.api.models.consumer.pubsub.PNMessageResult
 import com.pubnub.api.models.consumer.pubsub.files.PNFileEventResult
 import com.pubnub.test.CommonUtils.randomChannel
 import org.junit.Assert
@@ -18,6 +19,7 @@ import java.util.Scanner
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicReference
 
 class FilesIntegrationTest : BaseIntegrationTest() {
@@ -191,6 +193,78 @@ class FilesIntegrationTest : BaseIntegrationTest() {
             fileId = sendFileResult.file.id,
         ).sync()
     }
+
+    /**
+     * The message and the client-level listener are controls: they show that the group subscription works and that the
+     * file event reached the SDK, so a missing event on the group listener can only mean the SDK didn't deliver it.
+     */
+    @Test
+    fun fileEventReachesChannelGroupSubscription() {
+        val channelName = randomChannel()
+        val groupName = "group_$channelName"
+        val fileName = "fileName$channelName.txt"
+        val connected = CompletableFuture<Unit>()
+        val clientFileEvent = CompletableFuture<PNFileEventResult>()
+        val groupMessage = CompletableFuture<PNMessageResult>()
+        val groupFileEvent = CompletableFuture<PNFileEventResult>()
+
+        pubnub.addListener(
+            object : SubscribeCallback() {
+                override fun status(
+                    pubnub: PubNub,
+                    status: PNStatus,
+                ) {
+                    if (status.category == PNStatusCategory.PNConnectedCategory) {
+                        connected.complete(Unit)
+                    }
+                }
+
+                override fun file(
+                    pubnub: PubNub,
+                    result: PNFileEventResult,
+                ) {
+                    clientFileEvent.complete(result)
+                }
+            },
+        )
+
+        pubnub.addChannelsToChannelGroup(channels = listOf(channelName), channelGroup = groupName).sync()
+        try {
+            val subscription = pubnub.channelGroup(groupName).subscription()
+            subscription.onMessage = { groupMessage.complete(it) }
+            subscription.onFile = { groupFileEvent.complete(it) }
+            subscription.subscribe()
+            connected.getOrFail("The client did not connect")
+
+            pubnub.publish(channelName, "control message").sync()
+            val message = groupMessage.getOrFail("The group subscription did not receive the control message")
+            assertEquals(groupName, message.subscription)
+
+            val sendResult = ByteArrayInputStream("This is content".toByteArray(StandardCharsets.UTF_8)).use {
+                pubnub.sendFile(channel = channelName, fileName = fileName, inputStream = it).sync()
+            }
+            try {
+                clientFileEvent.getOrFail("The client-level listener did not receive the file event")
+                val fileEvent = groupFileEvent.getOrFail(
+                    "The client-level listener received the file event, but the group subscription did not",
+                )
+                assertEquals(sendResult.file.id, fileEvent.file.id)
+                assertEquals(channelName, fileEvent.channel)
+                assertEquals(groupName, fileEvent.subscription)
+            } finally {
+                pubnub.deleteFile(channel = channelName, fileName = fileName, fileId = sendResult.file.id).sync()
+            }
+        } finally {
+            pubnub.deleteChannelGroup(groupName).sync()
+        }
+    }
+
+    private fun <T> CompletableFuture<T>.getOrFail(failureMessage: String): T =
+        try {
+            get(10, TimeUnit.SECONDS)
+        } catch (e: TimeoutException) {
+            throw AssertionError(failureMessage, e)
+        }
 
     @Test
     fun uploadAsyncAndDelete() {

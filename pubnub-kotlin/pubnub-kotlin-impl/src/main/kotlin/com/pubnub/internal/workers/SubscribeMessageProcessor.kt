@@ -194,6 +194,7 @@ internal class SubscribeMessageProcessor(
                         )
                     PNFileEventResult(
                         channel = message.channel,
+                        subscription = subscriptionMatch,
                         message = fileUploadNotification.message,
                         file =
                             PNDownloadableFile(
