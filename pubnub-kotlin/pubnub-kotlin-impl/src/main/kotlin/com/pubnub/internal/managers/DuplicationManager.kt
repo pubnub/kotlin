@@ -1,27 +1,57 @@
 package com.pubnub.internal.managers
 
+import com.google.gson.JsonElement
 import com.pubnub.api.v2.PNConfiguration
 import com.pubnub.internal.models.server.SubscribeMessage
 
-internal class DuplicationManager(private val config: PNConfiguration) {
-    private val hashHistory: ArrayList<String> = ArrayList()
+internal data class DedupKey(val timetoken: Long, val channel: String, val payloadHash: Int)
 
-    private fun getKey(message: SubscribeMessage) =
-        with(message) {
-            "${publishMetaData?.publishTimetoken}-${payload.hashCode()}"
+internal class DuplicationManager(config: PNConfiguration) {
+    private val maxSize =
+        if (config.dedupOnSubscribe) {
+            config.maximumMessagesCacheSize
+        } else {
+            0
+        }
+    private val history = LinkedHashSet<DedupKey>() // iterates in insertion order, so the first key is the oldest
+
+    /**
+     * Returns null if the event must not be de-duplicated. Call before decryption, which can modify the payload.
+     */
+    fun keyOf(message: SubscribeMessage): DedupKey? {
+        val timetoken = message.publishMetaData?.publishTimetoken
+        val channel = message.channel
+        if (maxSize <= 0 || timetoken == null || channel == null) {
+            return null
+        }
+        return hashOf(message.payload)?.let { payloadHash -> DedupKey(timetoken, channel, payloadHash) }
+    }
+
+    // Uses JSON text instead of JsonElement.hashCode(), which is equal for e.g. {"a":"a"} and {"b":"b"}.
+    private fun hashOf(payload: JsonElement?): Int? =
+        try {
+            payload.toString().hashCode()
+        } catch (_: Exception) {
+            null
+        } catch (_: StackOverflowError) {
+            null // extremely nested payload
         }
 
+    /**
+     * Returns false if [key] was already recorded. A null key is always new and is not stored.
+     */
     @Synchronized
-    fun isDuplicate(message: SubscribeMessage) = hashHistory.contains(getKey(message))
-
-    @Synchronized
-    fun addEntry(message: SubscribeMessage) {
-        if (hashHistory.size >= config.maximumMessagesCacheSize) {
-            hashHistory.removeAt(0)
+    fun recordIfNew(key: DedupKey?): Boolean {
+        if (key == null || maxSize <= 0) {
+            return true
         }
-        hashHistory.add(getKey(message))
+        val isNew = history.add(key)
+        if (history.size > maxSize) {
+            history.remove(history.first())
+        }
+        return isNew
     }
 
     @Synchronized
-    fun clearHistory() = hashHistory.clear()
+    fun clearHistory() = history.clear()
 }

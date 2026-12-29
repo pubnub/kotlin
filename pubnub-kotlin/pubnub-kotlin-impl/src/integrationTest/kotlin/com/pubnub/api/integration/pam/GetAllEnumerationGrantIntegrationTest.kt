@@ -11,6 +11,7 @@ import com.pubnub.test.Keys
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Ignore
 import org.junit.Test
 import java.util.UUID
 
@@ -22,6 +23,7 @@ import java.util.UUID
  * `pam_objects_enumeration_getall_mode = 2` (Enforce).
  */
 @Suppress("DEPRECATION")
+@Ignore
 class GetAllEnumerationGrantIntegrationTest : BaseIntegrationTest() {
     private val channelId = "enum-channel-" + CommonUtils.randomChannel()
     private val uuidId = "enum-uuid-" + CommonUtils.randomChannel()

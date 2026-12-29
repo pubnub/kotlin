@@ -1,6 +1,7 @@
 package com.pubnub.internal.subscribe.eventengine.effect
 
 import com.google.gson.JsonPrimitive
+import com.pubnub.api.UserId
 import com.pubnub.api.logging.LogConfig
 import com.pubnub.api.models.consumer.files.PNDownloadableFile
 import com.pubnub.api.models.consumer.message_actions.PNMessageAction
@@ -15,6 +16,10 @@ import com.pubnub.api.models.consumer.pubsub.message_actions.PNMessageActionResu
 import com.pubnub.api.models.consumer.pubsub.objects.PNObjectEventResult
 import com.pubnub.api.models.consumer.pubsub.objects.PNSetMembershipEvent
 import com.pubnub.api.models.consumer.pubsub.objects.PNSetMembershipEventMessage
+import com.pubnub.api.v2.PNConfiguration
+import com.pubnub.internal.managers.DedupKey
+import com.pubnub.internal.managers.DuplicationManager
+import com.pubnub.internal.subscribe.eventengine.data.ReceivedEvent
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -29,12 +34,34 @@ class EmitMessagesEffectTest {
     private val messageActionType = "reaction"
     private val objectEventType = "membership"
     private val logConfig: LogConfig = LogConfig(pnInstanceId = "testInstanceId", userId = "testUserId")
+    private val duplicationManager =
+        DuplicationManager(PNConfiguration.builder(UserId("testUserId"), "demo").build())
+
+    private fun emitMessagesEffect(
+        messagesConsumer: MessagesConsumer,
+        messages: List<PNEvent>,
+    ) = EmitMessagesEffect(messagesConsumer, duplicationManager, messages.map { ReceivedEvent(it, null, null) }, logConfig)
+
+    @Test
+    fun `should announce an event with an already recorded key only once`() {
+        // given
+        val messagesConsumer = CreateMessagesConsumerImpl()
+        val pnMessageResult = PNMessageResult(createBasePubSubResult(), JsonPrimitive(message))
+        val receivedEvent = ReceivedEvent(pnMessageResult, DedupKey(1L, "channel1", 42), "channel1")
+
+        // when
+        EmitMessagesEffect(messagesConsumer, duplicationManager, listOf(receivedEvent, receivedEvent), logConfig).runEffect()
+        EmitMessagesEffect(messagesConsumer, duplicationManager, listOf(receivedEvent), logConfig).runEffect()
+
+        // then
+        assertEquals(listOf(pnMessageResult), messagesConsumer.pnMessageResultList)
+    }
 
     @Test
     fun `should announce PNMessageResult when PNMessageResult exist in messages`() {
         // given
         val messages: List<PNEvent> = listOf(PNMessageResult(createBasePubSubResult(), JsonPrimitive(message)))
-        val emitMessagesEffect = EmitMessagesEffect(messagesConsumer, messages, logConfig)
+        val emitMessagesEffect = emitMessagesEffect(messagesConsumer, messages)
         val pnEventCapture = slot<PNMessageResult>()
         every { messagesConsumer.announce(capture(pnEventCapture)) } returns Unit
 
@@ -50,7 +77,7 @@ class EmitMessagesEffectTest {
     fun `should announce PNSignalResult when PNSignalResult exist in messages`() {
         // given
         val messages: List<PNEvent> = listOf(PNSignalResult(createBasePubSubResult(), JsonPrimitive(message)))
-        val emitMessagesEffect = EmitMessagesEffect(messagesConsumer, messages, logConfig)
+        val emitMessagesEffect = emitMessagesEffect(messagesConsumer, messages)
         val pnEventCapture = slot<PNSignalResult>()
         every { messagesConsumer.announce(capture(pnEventCapture)) } returns Unit
 
@@ -66,7 +93,7 @@ class EmitMessagesEffectTest {
     fun `should announce PNFileEventResult when PNFileEventResult exist in messages`() {
         // given
         val messages: List<PNEvent> = listOf(createPnFileEventResult(message))
-        val emitMessagesEffect = EmitMessagesEffect(messagesConsumer, messages, logConfig)
+        val emitMessagesEffect = emitMessagesEffect(messagesConsumer, messages)
         val pnEventCapture = slot<PNFileEventResult>()
         every { messagesConsumer.announce(capture(pnEventCapture)) } returns Unit
 
@@ -82,7 +109,7 @@ class EmitMessagesEffectTest {
     fun `should announce PNMessageActionResult when PNMessageActionResult exist in messages`() {
         // given
         val messages: List<PNEvent> = listOf(createPnMessageActionResult(messageActionType))
-        val emitMessagesEffect = EmitMessagesEffect(messagesConsumer, messages, logConfig)
+        val emitMessagesEffect = emitMessagesEffect(messagesConsumer, messages)
         val pnEventCapture = slot<PNMessageActionResult>()
         every { messagesConsumer.announce(capture(pnEventCapture)) } returns Unit
 
@@ -98,7 +125,7 @@ class EmitMessagesEffectTest {
     fun `should announce PNObjectEventResult when PNObjectEventResult exist in messages`() {
         // given
         val messages: List<PNEvent> = listOf(createPnObjectEventResult(objectEventType))
-        val emitMessagesEffect = EmitMessagesEffect(messagesConsumer, messages, logConfig)
+        val emitMessagesEffect = emitMessagesEffect(messagesConsumer, messages)
         val pnEventCapture = slot<PNObjectEventResult>()
         every { messagesConsumer.announce(capture(pnEventCapture)) } returns Unit
 
@@ -131,7 +158,7 @@ class EmitMessagesEffectTest {
                 pnMessageActionResult,
                 pnObjectEventResult,
             )
-        val emitMessagesEffect = EmitMessagesEffect(messagesConsumer, listOfDifferentMessages, logConfig)
+        val emitMessagesEffect = emitMessagesEffect(messagesConsumer, listOfDifferentMessages)
 
         // when
         emitMessagesEffect.runEffect()

@@ -425,6 +425,7 @@ open external class PubNub(config: Any /* UUID | UserId */) {
         var listenToBrowserNetworkEvents: Boolean?
         var useRandomIVs: Boolean?
         var dedupeOnSubscribe: Boolean?
+        var maximumMessagesCacheSize: Number?
         var cryptoModule: CryptoModule?
         var retryConfiguration: dynamic // LinearRetryPolicyConfiguration? | ExponentialRetryPolicyConfiguration?
         var enableEventEngine: Boolean?

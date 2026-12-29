@@ -59,7 +59,7 @@ class PNConfigurationImpl(
     override val connectionSpec: ConnectionSpec? = null,
     override val hostnameVerifier: HostnameVerifier? = null,
     override val fileMessagePublishRetryLimit: Int = 0,
-    override val dedupOnSubscribe: Boolean = false,
+    override val dedupOnSubscribe: Boolean = true,
     override val maximumMessagesCacheSize: Int = DEFAULT_DEDUPE_SIZE,
     override val pnsdkSuffixes: Map<String, String> = emptyMap(),
     override val retryConfiguration: RetryConfiguration = RetryConfiguration.Exponential(
@@ -219,6 +219,12 @@ class PNConfigurationImpl(
             level = DeprecationLevel.WARNING
         )
         override var fileMessagePublishRetryLimit: Int = defaultConfiguration.fileMessagePublishRetryLimit
+
+        @Deprecated(
+            message = "De-duplication is on by default. To disable it, set maximumMessagesCacheSize = 0. " +
+                "This setting will be removed in the next major version.",
+            level = DeprecationLevel.WARNING
+        )
         override var dedupOnSubscribe: Boolean = defaultConfiguration.dedupOnSubscribe
         override var maximumMessagesCacheSize: Int = defaultConfiguration.maximumMessagesCacheSize
         override var pnsdkSuffixes: Map<String, String> = defaultConfiguration.pnsdkSuffixes

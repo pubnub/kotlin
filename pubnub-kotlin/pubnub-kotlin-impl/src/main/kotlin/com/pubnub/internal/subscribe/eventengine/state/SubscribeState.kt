@@ -274,7 +274,7 @@ internal sealed class SubscribeState : State<SubscribeEffectInvocation, Subscrib
                         Receiving(
                             event.channels,
                             event.channelGroups,
-                            SubscriptionCursor(event.subscriptionCursor.timetoken, subscriptionCursor.region),
+                            event.subscriptionCursor.copy(region = subscriptionCursor.region),
                         ),
                         SubscribeEffectInvocation.EmitStatus(
                             PNStatus(
@@ -308,8 +308,7 @@ internal sealed class SubscribeState : State<SubscribeEffectInvocation, Subscrib
                         Receiving(
                             channels,
                             channelGroups,
-                            event.subscriptionCursor?.let { SubscriptionCursor(it.timetoken, subscriptionCursor.region) }
-                                ?: subscriptionCursor,
+                            event.subscriptionCursor?.copy(region = subscriptionCursor.region) ?: subscriptionCursor,
                         ),
                         SubscribeEffectInvocation.ResetSubscribeConnection,
                     )

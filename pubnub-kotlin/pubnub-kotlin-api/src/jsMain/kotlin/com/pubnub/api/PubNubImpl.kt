@@ -1398,6 +1398,7 @@ fun PNConfiguration.toJs(): PubNubJs.PNConfiguration {
     config.secretKey = secretKey
     config.logLevel = logLevel.toJsEnum()
     config.enableEventEngine = enableEventEngine
+    maximumMessagesCacheSize?.let { config.maximumMessagesCacheSize = it }
 //    config.authKey
 //    config.ssl: Boolean?
 //    config.origin: dynamic /* String? | Array<String>? */

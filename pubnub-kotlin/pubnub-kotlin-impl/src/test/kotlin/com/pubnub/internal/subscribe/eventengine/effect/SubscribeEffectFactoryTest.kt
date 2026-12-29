@@ -6,6 +6,7 @@ import com.pubnub.api.logging.LogConfig
 import com.pubnub.api.models.consumer.PNStatus
 import com.pubnub.internal.eventengine.ManagedEffect
 import com.pubnub.internal.eventengine.Sink
+import com.pubnub.internal.managers.DuplicationManager
 import com.pubnub.internal.presence.eventengine.data.PresenceData
 import com.pubnub.internal.subscribe.eventengine.effect.effectprovider.HandshakeProvider
 import com.pubnub.internal.subscribe.eventengine.effect.effectprovider.ReceiveMessagesProvider
@@ -25,6 +26,7 @@ class SubscribeEffectFactoryTest {
     private val handshakeProvider = mockk<HandshakeProvider>()
     private val receiveMessageProvider = mockk<ReceiveMessagesProvider>()
     private val messagesConsumer = mockk<MessagesConsumer>()
+    private val duplicationManager = mockk<DuplicationManager>(relaxed = true)
     private val subscribeEventSink = mockk<Sink<SubscribeEvent>>()
     private val channels = setOf("channel1")
     private val channelGroups = setOf("channelGroup1")
@@ -45,6 +47,7 @@ class SubscribeEffectFactoryTest {
                 receiveMessageProvider,
                 subscribeEventSink,
                 messagesConsumer,
+                duplicationManager,
                 statusConsumer,
                 presenceData,
                 true,
@@ -160,6 +163,7 @@ class SubscribeEffectFactoryTest {
                 receiveMessageProvider,
                 subscribeEventSink,
                 messagesConsumer,
+                duplicationManager,
                 statusConsumer,
                 presenceData,
                 false,
@@ -219,6 +223,28 @@ class SubscribeEffectFactoryTest {
         // then
         assertThat(managedEffect, instanceOf(ReceiveMessagesEffect::class.java))
         assertThat(managedEffect, instanceOf(ManagedEffect::class.java))
+    }
+
+    @Test
+    fun `should clear de-duplication history only when receiving from a cursor requested by the app`() {
+        // given
+        every { receiveMessageProvider.getReceiveMessagesRemoteAction(any(), any(), any()) } returns receiveMessagesRemoteAction
+
+        // when server cursor, then
+        subscribeEffectFactory.create(
+            SubscribeEffectInvocation.ReceiveMessages(channels, channelGroups, SubscriptionCursor(1L, "1")),
+        )
+        verify(exactly = 0) { duplicationManager.clearHistory() }
+
+        // when app cursor, then
+        subscribeEffectFactory.create(
+            SubscribeEffectInvocation.ReceiveMessages(
+                channels,
+                channelGroups,
+                SubscriptionCursor(1L, "1", requestedByApp = true),
+            ),
+        )
+        verify(exactly = 1) { duplicationManager.clearHistory() }
     }
 
     @Test

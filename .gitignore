@@ -11,6 +11,7 @@ bin/
 gen/
 out/
 test.properties
+.env.local
 local.properties
 *.DS_STORE
 *.podspec

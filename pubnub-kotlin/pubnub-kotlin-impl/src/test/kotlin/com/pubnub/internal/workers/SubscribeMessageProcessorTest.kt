@@ -19,7 +19,6 @@ import com.pubnub.api.models.consumer.pubsub.files.PNFileEventResult
 import com.pubnub.api.v2.PNConfiguration
 import com.pubnub.internal.PubNubImpl
 import com.pubnub.internal.crypto.encryptString
-import com.pubnub.internal.managers.DuplicationManager
 import com.pubnub.internal.models.server.PublishMetaData
 import com.pubnub.internal.models.server.SubscribeMessage
 import com.pubnub.internal.v2.PNConfigurationImpl
@@ -239,7 +238,6 @@ class SubscribeMessageProcessorTest(
     ) =
         SubscribeMessageProcessor(
             pubnub = PubNubImpl(configuration),
-            duplicationManager = DuplicationManager(configuration),
             logConfig = LogConfig("testPnInstanceId", "testUserId", customLoggers)
         )
 

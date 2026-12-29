@@ -9,14 +9,18 @@ import org.awaitility.Awaitility;
 import org.jetbrains.annotations.NotNull;
 import org.junit.Test;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.pubnub.api.integration.util.Utils.randomChannel;
 import static org.hamcrest.core.IsEqual.equalTo;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -28,9 +32,9 @@ public class StreamFilteringIntegrationTests extends BaseIntegrationTest {
     private final Map<String, Object> metaGerman = getMetaLanguageFilter("de");
     private final Map<String, Object> metaItalian = getMetaLanguageFilter("it");
 
-    private final Map<String, Object> metaTemperature_25 = getMetaTempatureFilter("25");
-    private final Map<String, Object> metaTemperature_35 = getMetaTempatureFilter("35");
-    private final Map<String, Object> metaTemperature_55 = getMetaTempatureFilter("55");
+    private final Map<String, Object> metaTemperature_25 = getMetaTempatureFilter(25);
+    private final Map<String, Object> metaTemperature_35 = getMetaTempatureFilter(35);
+    private final Map<String, Object> metaTemperature_55 = getMetaTempatureFilter(55);
 
     private final String messageEnglish = "This is just another message in English";
     private final String messageFrench = "This is just another message in French";
@@ -147,7 +151,7 @@ public class StreamFilteringIntegrationTests extends BaseIntegrationTest {
 
     @Test
     public void testSubscribeWithGreaterThanFiltering() {
-        final AtomicInteger success = new AtomicInteger(0);
+        final List<String> receivedTexts = new CopyOnWriteArrayList<>();
 
         pubNub = getPubNub(builder -> builder.filterExpression("temperature > 50"));
 
@@ -163,9 +167,7 @@ public class StreamFilteringIntegrationTests extends BaseIntegrationTest {
 
             @Override
             public void message(@NotNull PubNub pubnub, @NotNull PNMessageResult message) {
-                success.incrementAndGet();
-                assertFalse(message.getMessage().toString().contains("25"));
-                assertFalse(message.getMessage().toString().contains("35"));
+                receivedTexts.add(message.getMessage().getAsJsonObject().get("extra").getAsString());
             }
 
         });
@@ -177,7 +179,10 @@ public class StreamFilteringIntegrationTests extends BaseIntegrationTest {
         final String messageTemp55 = "This is just message for today temperature : 55";
         publishMessage(pubNub, channel, messageTemp55, metaTemperature_55);
 
-        Awaitility.await().atMost(5, TimeUnit.SECONDS).untilAtomic(success, equalTo(1));
+        Awaitility.await().atMost(5, TimeUnit.SECONDS).until(() -> receivedTexts.contains(messageTemp55));
+        // The messages are published concurrently, so one that should be filtered out could still arrive after the match.
+        pause(1);
+        assertEquals(Collections.singletonList(messageTemp55), receivedTexts);
     }
 
     @Test
@@ -223,7 +228,7 @@ public class StreamFilteringIntegrationTests extends BaseIntegrationTest {
         return meta;
     }
 
-    private Map<String, Object> getMetaTempatureFilter(String metaFilter) {
+    private Map<String, Object> getMetaTempatureFilter(int metaFilter) {
         final Map<String, Object> meta = new HashMap<>();
         meta.put("temperature", metaFilter);
         return meta;

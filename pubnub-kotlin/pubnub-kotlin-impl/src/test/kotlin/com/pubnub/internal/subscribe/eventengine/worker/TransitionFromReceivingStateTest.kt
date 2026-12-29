@@ -9,6 +9,7 @@ import com.pubnub.api.models.consumer.pubsub.BasePubSubResult
 import com.pubnub.api.models.consumer.pubsub.PNEvent
 import com.pubnub.api.models.consumer.pubsub.PNMessageResult
 import com.pubnub.internal.eventengine.transition
+import com.pubnub.internal.subscribe.eventengine.data.ReceivedEvent
 import com.pubnub.internal.subscribe.eventengine.effect.SubscribeEffectInvocation
 import com.pubnub.internal.subscribe.eventengine.event.SubscribeEvent
 import com.pubnub.internal.subscribe.eventengine.event.SubscriptionCursor
@@ -249,7 +250,7 @@ class TransitionFromReceivingStateTest {
     fun can_transit_from_RECEIVING_to_RECEIVING_when_there_is_RECEIVE_SUCCESS_event() {
         // given
         val pnMessageResult: PNEvent = createPnMessageResult(channels.first())
-        val messages: List<PNEvent> = listOf(pnMessageResult)
+        val messages = listOf(ReceivedEvent(pnMessageResult, dedupKey = null, match = null))
 
         // when
         val (state, invocations) =

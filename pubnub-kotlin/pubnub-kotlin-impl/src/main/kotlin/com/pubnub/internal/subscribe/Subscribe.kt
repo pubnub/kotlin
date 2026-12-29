@@ -4,6 +4,7 @@ import com.pubnub.api.PubNubError
 import com.pubnub.api.PubNubException
 import com.pubnub.internal.PubNubImpl
 import com.pubnub.internal.eventengine.EffectDispatcher
+import com.pubnub.internal.managers.DuplicationManager
 import com.pubnub.internal.managers.ListenerManager
 import com.pubnub.internal.managers.SubscribeEventEngineManager
 import com.pubnub.internal.presence.eventengine.data.PresenceData
@@ -32,6 +33,7 @@ internal class Subscribe(
             listenerManager: ListenerManager,
             eventEnginesConf: EventEnginesConf,
             messageProcessor: SubscribeMessageProcessor,
+            duplicationManager: DuplicationManager,
             presenceData: PresenceData,
             sendStateWithSubscribe: Boolean,
         ): Subscribe {
@@ -39,6 +41,7 @@ internal class Subscribe(
                 createAndStartSubscribeEventEngineManager(
                     pubNub,
                     messageProcessor,
+                    duplicationManager,
                     eventEnginesConf,
                     listenerManager,
                     presenceData,
@@ -51,6 +54,7 @@ internal class Subscribe(
         private fun createAndStartSubscribeEventEngineManager(
             pubNub: PubNubImpl,
             messageProcessor: SubscribeMessageProcessor,
+            duplicationManager: DuplicationManager,
             eventEnginesConf: EventEnginesConf,
             listenerManager: ListenerManager,
             presenceData: PresenceData,
@@ -59,9 +63,10 @@ internal class Subscribe(
             val subscribeEffectFactory =
                 SubscribeEffectFactory(
                     handshakeProvider = HandshakeProviderImpl(pubNub),
-                    receiveMessagesProvider = ReceiveMessagesProviderImpl(pubNub, messageProcessor),
+                    receiveMessagesProvider = ReceiveMessagesProviderImpl(pubNub, messageProcessor, duplicationManager),
                     subscribeEventSink = eventEnginesConf.subscribe.eventSink,
                     messagesConsumer = listenerManager,
+                    duplicationManager = duplicationManager,
                     statusConsumer = listenerManager,
                     presenceData = presenceData,
                     sendStateWithSubscribe = sendStateWithSubscribe,
@@ -114,6 +119,7 @@ internal class Subscribe(
                     SubscriptionCursor(
                         withTimetoken,
                         region = null,
+                        requestedByApp = true,
                     ), // we don't know region here. Subscribe response will return region.
                 )
             subscribeEventEngineManager.addEventToQueue(subscriptionRestoredEvent)
@@ -177,7 +183,7 @@ internal class Subscribe(
     fun reconnect(timetoken: Long = 0L) {
         val event =
             if (timetoken != 0L) {
-                SubscribeEvent.Reconnect(SubscriptionCursor(timetoken, region = null))
+                SubscribeEvent.Reconnect(SubscriptionCursor(timetoken, region = null, requestedByApp = true))
             } else {
                 SubscribeEvent.Reconnect()
             }

@@ -7,6 +7,7 @@ import com.pubnub.api.logging.LogConfig
 import com.pubnub.api.models.consumer.pubsub.BasePubSubResult
 import com.pubnub.api.models.consumer.pubsub.PNEvent
 import com.pubnub.api.models.consumer.pubsub.PNMessageResult
+import com.pubnub.internal.subscribe.eventengine.data.ReceivedEvent
 import com.pubnub.internal.subscribe.eventengine.event.SubscribeEvent
 import com.pubnub.internal.subscribe.eventengine.event.SubscriptionCursor
 import io.mockk.spyk
@@ -20,7 +21,7 @@ import java.time.Duration
 class ReceiveMessagesEffectTest {
     private val subscriptionCursor = SubscriptionCursor(1337L, "1337")
     private val subscribeEventSink = TestEventSink<SubscribeEvent>()
-    private val messages: List<PNEvent> = createPNMessageResultList()
+    private val messages = createPNMessageResultList().map { ReceivedEvent(it, dedupKey = null, match = "my.*") }
     private val receiveMessageResult = ReceiveMessagesResult(messages, subscriptionCursor)
     private val reason = PubNubException("Test")
     private val logConfig: LogConfig = LogConfig(pnInstanceId = "testInstanceId", userId = "testUserId")

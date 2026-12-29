@@ -27,6 +27,14 @@ actual interface PNConfiguration {
      * It can be generated using the [PubNub.grantToken] method, which should be executed on the server side with a PubNub instance initialized using the secret key.
      */
     actual val authToken: String?
+
+    /**
+     * The number of recent subscribe events remembered to recognise duplicates. `null` leaves the JS SDK default.
+     *
+     * Has no effect until the pinned npm `pubnub` version supports it.
+     */
+    val maximumMessagesCacheSize: Int?
+        get() = null
 }
 
 @Deprecated(
@@ -91,5 +99,24 @@ actual fun createPNConfiguration(
             get() = true
         override val logLevel: LogLevel
             get() = logLevel
+    }
+}
+
+/**
+ * JS-only variant that also sets [PNConfiguration.maximumMessagesCacheSize].
+ */
+fun createPNConfiguration(
+    userId: UserId,
+    subscribeKey: String,
+    publishKey: String,
+    secretKey: String? = null,
+    logLevel: LogLevel = LogLevel.NONE,
+    authToken: String? = null,
+    maximumMessagesCacheSize: Int,
+): PNConfiguration {
+    val base = createPNConfiguration(userId, subscribeKey, publishKey, secretKey, logLevel, authToken)
+    return object : PNConfiguration by base {
+        override val maximumMessagesCacheSize: Int
+            get() = maximumMessagesCacheSize
     }
 }

@@ -30,6 +30,8 @@ class SubscribeCancelRetryIntegrationTest : BaseIntegrationTest() {
             customLoggers = listOf(tracker)
             // BaseIntegrationTest disables retries; SUBSCRIBE retries are on by default in the SDK, which is where the leak happens.
             retryConfiguration = RetryConfiguration.Exponential()
+            // De-duplication would mask a message delivered twice by a leaked receive request.
+            maximumMessagesCacheSize = 0
         }
     }
 
@@ -124,7 +126,7 @@ class SubscribeCancelRetryIntegrationTest : BaseIntegrationTest() {
 
     /**
      * Regression guard, not proof: without the fix a leaked receive clone may deliver the message a second time
-     * (racy, 1 or 2 deliveries). Relies on the default `dedupOnSubscribe = false`, which would mask a duplicate.
+     * (racy, 1 or 2 deliveries). Relies on `maximumMessagesCacheSize = 0`, because de-duplication would mask a duplicate.
      */
     @Test
     fun messageShouldBeDeliveredOnceAfterDisconnectReconnect() {

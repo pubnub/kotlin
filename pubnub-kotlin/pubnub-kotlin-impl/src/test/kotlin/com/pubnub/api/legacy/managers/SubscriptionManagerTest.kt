@@ -400,6 +400,7 @@ class SubscriptionManagerTest : BaseTest() {
 
     @Test
     fun testSubscribeDuplicateDisabledBuilder() {
+        config.dedupOnSubscribe = false
         val gotMessages = AtomicInteger()
         val ch1 = "ch1"
         val ch2 = "ch2"
@@ -555,6 +556,21 @@ class SubscriptionManagerTest : BaseTest() {
                                 "text": "Message"
                               },
                               "b": "coolChannel"
+                            },
+                            {
+                              "a": "4",
+                              "f": 0,
+                              "i": "Publisher-A",
+                              "p": {
+                                "t": "14607577960925504",
+                                "r": 1
+                              },
+                              "k": "sub-c-4cec9f8e-01fa-11e6-8180-0619f8945a4f",
+                              "c": "coolChannel",
+                              "d": {
+                                "text": "Last message"
+                              },
+                              "b": "coolChannel"
                             }
                           ]
                         }
@@ -569,6 +585,7 @@ class SubscriptionManagerTest : BaseTest() {
                 .willReturn(emptyJson()),
         )
 
+        val gotLastMessage = AtomicBoolean()
         pubnub.addListener(
             object : SubscribeCallback() {
                 override fun status(
@@ -581,6 +598,9 @@ class SubscriptionManagerTest : BaseTest() {
                     pnMessageResult: PNMessageResult,
                 ) {
                     gotMessages.addAndGet(1)
+                    if (pnMessageResult.message.asJsonObject["text"].asString == "Last message") {
+                        gotLastMessage.set(true)
+                    }
                 }
             },
         )
@@ -591,7 +611,8 @@ class SubscriptionManagerTest : BaseTest() {
 
         Awaitility.await()
             .atMost(3, TimeUnit.SECONDS)
-            .untilAtomic(gotMessages, IsEqual.equalTo(1))
+            .untilTrue(gotLastMessage)
+        assertEquals(2, gotMessages.get())
     }
 
     @Test
@@ -2455,6 +2476,7 @@ class SubscriptionManagerTest : BaseTest() {
 
     @Test
     fun testUnsubscribe() {
+        config.maximumMessagesCacheSize = 0 // both subscribe responses below contain the same message
         val statusReceived = AtomicBoolean()
         val messageReceived = AtomicBoolean()
         val ch1 = "ch1"

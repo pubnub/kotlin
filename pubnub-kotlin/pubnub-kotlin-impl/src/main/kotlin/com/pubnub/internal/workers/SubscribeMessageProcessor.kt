@@ -25,7 +25,6 @@ import com.pubnub.internal.extension.tryDecryptMessage
 import com.pubnub.internal.logging.LoggerManager
 import com.pubnub.internal.logging.getMessageFingerprintInput
 import com.pubnub.internal.logging.prepareMessageLogContent
-import com.pubnub.internal.managers.DuplicationManager
 import com.pubnub.internal.models.consumer.pubsub.datasync.PNDataSyncEventMessage
 import com.pubnub.internal.models.consumer.pubsub.datasync.toApi
 import com.pubnub.internal.models.consumer.pubsub.objects.PNObjectEventMessage
@@ -38,7 +37,6 @@ import com.pubnub.internal.subscribe.PRESENCE_CHANNEL_SUFFIX
 
 internal class SubscribeMessageProcessor(
     private val pubnub: PubNubImpl,
-    private val duplicationManager: DuplicationManager,
     private val logConfig: LogConfig,
 ) {
     private val log = LoggerManager.instance.getLogger(logConfig, this::class.java)
@@ -63,14 +61,6 @@ internal class SubscribeMessageProcessor(
 
         if (channel == subscriptionMatch) {
             subscriptionMatch = null
-        }
-
-        if (pubnub.configuration.dedupOnSubscribe) {
-            if (duplicationManager.isDuplicate(message)) {
-                return null
-            } else {
-                duplicationManager.addEntry(message)
-            }
         }
 
         if (message.channel.endsWith(PRESENCE_CHANNEL_SUFFIX)) {
@@ -170,8 +160,8 @@ internal class SubscribeMessageProcessor(
                             ).toApi(),
                         )
                     } catch (t: Throwable) {
-                        // A single malformed e=5 payload must degrade to one dropped event, not a
-                        // dropped batch (ReceiveMessagesProviderImpl maps with no per-message guard).
+                        // A malformed e=5 payload is dropped here with a debug log. For the other types
+                        // ReceiveMessagesProviderImpl skips an event that can't be parsed, with a warn log.
                         log.debug(
                             LogMessage(
                                 message = LogMessageContent.Text(

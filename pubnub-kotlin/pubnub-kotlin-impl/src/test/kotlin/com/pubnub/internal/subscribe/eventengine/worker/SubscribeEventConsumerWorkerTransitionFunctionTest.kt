@@ -3,8 +3,8 @@ package com.pubnub.internal.subscribe.eventengine.worker
 import com.pubnub.api.PubNubException
 import com.pubnub.api.enums.PNStatusCategory
 import com.pubnub.api.models.consumer.PNStatus
-import com.pubnub.api.models.consumer.pubsub.PNEvent
 import com.pubnub.internal.eventengine.transition
+import com.pubnub.internal.subscribe.eventengine.data.ReceivedEvent
 import com.pubnub.internal.subscribe.eventengine.effect.SubscribeEffectInvocation
 import com.pubnub.internal.subscribe.eventengine.event.SubscribeEvent
 import com.pubnub.internal.subscribe.eventengine.event.SubscriptionCursor
@@ -23,7 +23,7 @@ class SubscribeEventConsumerWorkerTransitionFunctionTest {
         val subscriptionCursor = SubscriptionCursor(timeToken, region)
 
         val subscriptionChangeSubscribeEvent = SubscribeEvent.SubscriptionChanged(channels, channelGroups)
-        val messages = listOf<PNEvent>()
+        val messages = listOf<ReceivedEvent>()
 
         // when
         val (handshaking, effectInvocationsForSubscriptionChange) =
@@ -139,8 +139,8 @@ class SubscribeEventConsumerWorkerTransitionFunctionTest {
      * Known race, not fixed: the receive request cancelled by RECONNECT may still deliver its success if it was
      * already past the "silenced" check when it was cancelled. Results carry no request id, so its messages are
      * emitted and its cursor replaces the current one: the timetoken passed to `reconnect(timetoken)` is silently lost.
-     * (With a plain `reconnect()` the new request may return the same messages again, so they can be delivered twice;
-     * `dedupOnSubscribe = true` filters them.)
+     * (With a plain `reconnect()` the new request may return the same messages again. De-duplication, on by default,
+     * drops them; with `maximumMessagesCacheSize = 0` they can be delivered twice.)
      *
      * Pins today's behavior. Fixing the race needs per-request ids (follow-up issue); this test should change then.
      */
@@ -166,6 +166,46 @@ class SubscribeEventConsumerWorkerTransitionFunctionTest {
         )
         Assertions.assertTrue(afterLateSuccess is SubscribeState.Receiving)
         Assertions.assertEquals(lateCursor, (afterLateSuccess as SubscribeState.Receiving).subscriptionCursor)
+    }
+
+    private val appCursor = SubscriptionCursor(99945345452L, region = null, requestedByApp = true)
+
+    private fun Set<SubscribeEffectInvocation>.receiveCursor() =
+        filterIsInstance<SubscribeEffectInvocation.ReceiveMessages>().single().subscriptionCursor
+
+    @Test
+    fun `cursor requested by the app keeps its flag from RECEIVING to the receive request`() {
+        val receiving = SubscribeState.Receiving(channels, channelGroups, cursor)
+
+        val (_, reconnected) = transition(receiving, SubscribeEvent.Reconnect(appCursor))
+        val (_, restored) =
+            transition(receiving, SubscribeEvent.SubscriptionRestored(channels, channelGroups, appCursor))
+
+        val expected = SubscriptionCursor(appCursor.timetoken, cursor.region, requestedByApp = true)
+        Assertions.assertEquals(expected, reconnected.receiveCursor())
+        Assertions.assertEquals(expected, restored.receiveCursor())
+    }
+
+    @Test
+    fun `cursor requested by the app keeps its flag through RECEIVE_STOPPED and HANDSHAKING`() {
+        // when
+        val (stopped, _) =
+            transition(
+                SubscribeState.ReceiveStopped(channels, channelGroups, cursor),
+                SubscribeEvent.SubscriptionRestored(channels, channelGroups, appCursor),
+            )
+        val (handshaking, _) = transition(stopped, SubscribeEvent.Reconnect())
+        val (receiving, invocations) = transition(handshaking, SubscribeEvent.HandshakeSuccess(cursor))
+
+        // then
+        Assertions.assertEquals(
+            SubscriptionCursor(appCursor.timetoken, cursor.region, requestedByApp = true),
+            invocations.receiveCursor(),
+        )
+
+        // and: the next server cursor doesn't have the flag
+        val (_, nextInvocations) = transition(receiving, SubscribeEvent.ReceiveSuccess(listOf(), cursor))
+        Assertions.assertFalse(nextInvocations.receiveCursor().requestedByApp)
     }
 
     @Test

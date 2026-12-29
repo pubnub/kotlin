@@ -233,7 +233,8 @@ open class PubNubImpl(
             this,
             listenerManager,
             eventEnginesConf,
-            SubscribeMessageProcessor(this, DuplicationManager(configuration), logConfig),
+            SubscribeMessageProcessor(this, logConfig),
+            DuplicationManager(configuration),
             presenceData,
             configuration.maintainPresenceState,
         )

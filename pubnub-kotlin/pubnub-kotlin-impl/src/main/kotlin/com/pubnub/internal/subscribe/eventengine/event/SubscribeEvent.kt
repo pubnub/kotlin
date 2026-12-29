@@ -1,8 +1,8 @@
 package com.pubnub.internal.subscribe.eventengine.event
 
 import com.pubnub.api.PubNubException
-import com.pubnub.api.models.consumer.pubsub.PNEvent
 import com.pubnub.internal.eventengine.Event
+import com.pubnub.internal.subscribe.eventengine.data.ReceivedEvent
 
 internal sealed class SubscribeEvent : Event {
     class SubscriptionChanged(channels: Set<String>, channelGroups: Set<String>) : SubscribeEvent() {
@@ -29,7 +29,7 @@ internal sealed class SubscribeEvent : Event {
 
     data class HandshakeFailure(val reason: PubNubException) : SubscribeEvent()
 
-    data class ReceiveSuccess(val messages: List<PNEvent>, val subscriptionCursor: SubscriptionCursor) :
+    data class ReceiveSuccess(val messages: List<ReceivedEvent>, val subscriptionCursor: SubscriptionCursor) :
         SubscribeEvent()
 
     data class ReceiveFailure(val reason: PubNubException) : SubscribeEvent()

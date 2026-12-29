@@ -1,12 +1,12 @@
 package com.pubnub.internal.subscribe.eventengine.effect
 
 import com.pubnub.api.models.consumer.PNStatus
-import com.pubnub.api.models.consumer.pubsub.PNEvent
 import com.pubnub.internal.eventengine.Cancel
 import com.pubnub.internal.eventengine.EffectInvocation
 import com.pubnub.internal.eventengine.EffectInvocationType
 import com.pubnub.internal.eventengine.Managed
 import com.pubnub.internal.eventengine.NonManaged
+import com.pubnub.internal.subscribe.eventengine.data.ReceivedEvent
 import com.pubnub.internal.subscribe.eventengine.event.SubscriptionCursor
 
 internal sealed class SubscribeEffectInvocation(override val type: EffectInvocationType) : EffectInvocation {
@@ -41,5 +41,5 @@ internal sealed class SubscribeEffectInvocation(override val type: EffectInvocat
 
     data class EmitStatus(val status: PNStatus) : SubscribeEffectInvocation(NonManaged)
 
-    data class EmitMessages(val messages: List<PNEvent>) : SubscribeEffectInvocation(NonManaged)
+    data class EmitMessages(val messages: List<ReceivedEvent>) : SubscribeEffectInvocation(NonManaged)
 }

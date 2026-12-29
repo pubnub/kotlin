@@ -229,6 +229,21 @@ class PNConfigurationImplTest {
     }
 
     @Test
+    fun `subscribe de-duplication is on by default and remembers 100 events`() {
+        val config = PNConfiguration.builder(UserId(PubNubImpl.generateUUID()), "demo").build()
+        assertEquals(true, config.dedupOnSubscribe)
+        assertEquals(100, config.maximumMessagesCacheSize)
+    }
+
+    @Test
+    fun `explicit dedupOnSubscribe false survives build and copy`() {
+        val config =
+            PNConfiguration.builder(UserId(PubNubImpl.generateUUID()), "demo") { dedupOnSubscribe = false }.build()
+        assertEquals(false, config.dedupOnSubscribe)
+        assertEquals(false, PNConfiguration.builder(config).build().dedupOnSubscribe)
+    }
+
+    @Test
     fun `maximumConnections default is null when not explicitly set`() {
         val config = PNConfiguration.builder(UserId(PubNubImpl.generateUUID()), "demo").build()
         assertEquals(null, config.maximumConnections)

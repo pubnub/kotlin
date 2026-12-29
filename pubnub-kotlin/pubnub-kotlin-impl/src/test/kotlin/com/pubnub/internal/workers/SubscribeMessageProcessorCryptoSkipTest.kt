@@ -16,7 +16,6 @@ import com.pubnub.api.models.consumer.pubsub.PNSignalResult
 import com.pubnub.api.models.consumer.pubsub.datasync.PNDataSyncEventResult
 import com.pubnub.internal.PubNubImpl
 import com.pubnub.internal.crypto.encryptString
-import com.pubnub.internal.managers.DuplicationManager
 import com.pubnub.internal.models.server.SubscribeMessage
 import com.pubnub.internal.v2.PNConfigurationImpl
 import org.hamcrest.MatcherAssert.assertThat
@@ -58,7 +57,6 @@ class SubscribeMessageProcessorCryptoSkipTest {
             }.build()
         val processor = SubscribeMessageProcessor(
             pubnub = PubNubImpl(configuration),
-            duplicationManager = DuplicationManager(configuration),
             logConfig = LogConfig("testPnInstanceId", "testUserId", listOf(logger)),
         )
         val frame =

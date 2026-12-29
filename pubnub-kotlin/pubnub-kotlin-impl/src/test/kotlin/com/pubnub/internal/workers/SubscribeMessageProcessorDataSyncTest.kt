@@ -15,7 +15,6 @@ import com.pubnub.api.models.consumer.pubsub.datasync.PNSetDataSyncUserEventMess
 import com.pubnub.api.models.consumer.pubsub.datasync.PNUnknownDataSyncEventMessage
 import com.pubnub.api.v2.PNConfiguration
 import com.pubnub.internal.PubNubImpl
-import com.pubnub.internal.managers.DuplicationManager
 import com.pubnub.internal.models.server.SubscribeMessage
 import com.pubnub.internal.v2.PNConfigurationImpl
 import org.hamcrest.MatcherAssert.assertThat
@@ -40,7 +39,6 @@ class SubscribeMessageProcessorDataSyncTest {
         customLoggers: List<CustomLogger>? = null,
     ) = SubscribeMessageProcessor(
         pubnub = PubNubImpl(configuration),
-        duplicationManager = DuplicationManager(configuration),
         logConfig = LogConfig("testPnInstanceId", "testUserId", customLoggers),
     )
 

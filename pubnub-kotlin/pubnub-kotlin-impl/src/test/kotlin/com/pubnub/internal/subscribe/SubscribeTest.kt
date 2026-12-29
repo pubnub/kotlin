@@ -4,6 +4,7 @@ import com.pubnub.internal.managers.SubscribeEventEngineManager
 import com.pubnub.internal.presence.eventengine.data.PresenceData
 import com.pubnub.internal.subscribe.eventengine.data.SubscriptionData
 import com.pubnub.internal.subscribe.eventengine.event.SubscribeEvent
+import com.pubnub.internal.subscribe.eventengine.event.SubscriptionCursor
 import io.mockk.CapturingSlot
 import io.mockk.every
 import io.mockk.mockk
@@ -77,6 +78,17 @@ internal class SubscribeTest {
         val subscriptionRestored = capturedSubscribeEvent as SubscribeEvent.SubscriptionRestored
         assertEquals(channelsInSubscriptionData + channelToSubscribe, subscriptionRestored.channels)
         assertEquals(channelGroupsInSubscriptionData + channelGroupsToSubscribe, subscriptionRestored.channelGroups)
+        assertEquals(SubscriptionCursor(withTimetoken, null, requestedByApp = true), subscriptionRestored.subscriptionCursor)
+    }
+
+    @Test
+    fun `should mark the cursor as requested by the app when reconnect with timetoken`() {
+        objectUnderTest.reconnect(withTimetoken)
+
+        assertEquals(
+            SubscribeEvent.Reconnect(SubscriptionCursor(withTimetoken, null, requestedByApp = true)),
+            subscribeEvent.captured,
+        )
     }
 
     @Test

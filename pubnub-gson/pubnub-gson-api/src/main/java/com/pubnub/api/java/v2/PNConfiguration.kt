@@ -321,7 +321,35 @@ interface PNConfiguration : com.pubnub.api.v2.PNConfiguration {
         )
         val fileMessagePublishRetryLimit: Int
 
+        /**
+         * Whether duplicated subscribe events are dropped. See [maximumMessagesCacheSize].
+         *
+         * Defaults to `true`
+         */
+        @Deprecated(
+            message = "De-duplication is on by default. To disable it, set maximumMessagesCacheSize = 0. " +
+                "This setting will be removed in the next major version.",
+            level = DeprecationLevel.WARNING
+        )
         val dedupOnSubscribe: Boolean
+
+        /**
+         * The number of recent subscribe events remembered by this client to recognise duplicates.
+         * Memory use grows with this value.
+         *
+         * An event with the same publish timetoken, channel and payload as a remembered one is a duplicate. It is
+         * dropped for all listeners.
+         *
+         * `0` disables this. Listeners added on the `PubNub` client then get every duplicate. Subscriptions still skip
+         * events at or below the last timetoken they accepted.
+         *
+         * Subscribing or reconnecting with a timetoken replays past events to listeners added on the client.
+         * Each subscription also remembers the last timetoken it accepted and skips events at or below it, so
+         * `reconnect(timetoken)` doesn't replay them to the subscription's listeners. To replay them to a subscription,
+         * call `subscribe(new SubscriptionCursor(timetoken))` on it.
+         *
+         * Defaults to `100`
+         */
         val maximumMessagesCacheSize: Int
         val pnsdkSuffixes: Map<String, String>
 
@@ -634,8 +662,35 @@ interface PNConfiguration : com.pubnub.api.v2.PNConfiguration {
         )
         fun fileMessagePublishRetryLimit(fileMessagePublishRetryLimit: Int): Builder
 
+        /**
+         * Whether duplicated subscribe events are dropped. See [maximumMessagesCacheSize].
+         *
+         * Defaults to `true`
+         */
+        @Deprecated(
+            message = "De-duplication is on by default. To disable it, set maximumMessagesCacheSize = 0. " +
+                "This setting will be removed in the next major version.",
+            level = DeprecationLevel.WARNING
+        )
         fun dedupOnSubscribe(dedupOnSubscribe: Boolean): Builder
 
+        /**
+         * The number of recent subscribe events remembered by this client to recognise duplicates.
+         * Memory use grows with this value.
+         *
+         * An event with the same publish timetoken, channel and payload as a remembered one is a duplicate. It is
+         * dropped for all listeners.
+         *
+         * `0` disables this. Listeners added on the `PubNub` client then get every duplicate. Subscriptions still skip
+         * events at or below the last timetoken they accepted.
+         *
+         * Subscribing or reconnecting with a timetoken replays past events to listeners added on the client.
+         * Each subscription also remembers the last timetoken it accepted and skips events at or below it, so
+         * `reconnect(timetoken)` doesn't replay them to the subscription's listeners. To replay them to a subscription,
+         * call `subscribe(new SubscriptionCursor(timetoken))` on it.
+         *
+         * Defaults to `100`
+         */
         fun maximumMessagesCacheSize(maximumMessagesCacheSize: Int): Builder
 
         fun pnsdkSuffixes(pnsdkSuffixes: Map<String, String>): Builder
