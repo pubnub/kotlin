@@ -363,11 +363,11 @@ actual interface PNConfiguration {
      * The number of recent subscribe events remembered by this client to recognise duplicates.
      * Memory use grows with this value.
      *
-     * An event with the same publish timetoken, channel and payload as a remembered one is a duplicate. It is dropped
-     * for all listeners.
+     * An event with the same publish timetoken, channel, payload and publisher as a remembered one is a duplicate.
+     * It is dropped for all listeners.
      *
-     * `0` disables this. Listeners added on the `PubNub` client then get every duplicate. Subscriptions still skip
-     * events at or below the last timetoken they accepted.
+     * `0` disables this. Listeners added on the `PubNub` client then get every duplicate. Whatever the value,
+     * subscriptions skip events at or below the last timetoken they accepted.
      *
      * Subscribing or reconnecting with a timetoken replays past events to listeners added on the client.
      * Each subscription also remembers the last timetoken it accepted and skips events at or below it, so
@@ -787,11 +787,11 @@ actual interface PNConfiguration {
          * The number of recent subscribe events remembered by this client to recognise duplicates.
          * Memory use grows with this value.
          *
-         * An event with the same publish timetoken, channel and payload as a remembered one is a duplicate. It is
-         * dropped for all listeners.
+         * An event with the same publish timetoken, channel, payload and publisher as a remembered one is a duplicate.
+         * It is dropped for all listeners.
          *
-         * `0` disables this. Listeners added on the `PubNub` client then get every duplicate. Subscriptions still skip
-         * events at or below the last timetoken they accepted.
+         * `0` disables this. Listeners added on the `PubNub` client then get every duplicate. Whatever the value,
+         * subscriptions skip events at or below the last timetoken they accepted.
          *
          * Subscribing or reconnecting with a timetoken replays past events to listeners added on the client.
          * Each subscription also remembers the last timetoken it accepted and skips events at or below it, so

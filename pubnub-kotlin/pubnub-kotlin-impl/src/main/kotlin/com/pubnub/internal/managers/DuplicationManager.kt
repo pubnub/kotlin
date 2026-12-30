@@ -4,7 +4,12 @@ import com.google.gson.JsonElement
 import com.pubnub.api.v2.PNConfiguration
 import com.pubnub.internal.models.server.SubscribeMessage
 
-internal data class DedupKey(val timetoken: Long, val channel: String, val payloadHash: Int)
+internal data class DedupKey(
+    val timetoken: Long,
+    val channel: String,
+    val payloadHash: Int,
+    val publisher: String?,
+)
 
 internal class DuplicationManager(config: PNConfiguration) {
     private val maxSize =
@@ -24,7 +29,9 @@ internal class DuplicationManager(config: PNConfiguration) {
         if (maxSize <= 0 || timetoken == null || channel == null) {
             return null
         }
-        return hashOf(message.payload)?.let { payloadHash -> DedupKey(timetoken, channel, payloadHash) }
+        return hashOf(message.payload)?.let { payloadHash ->
+            DedupKey(timetoken, channel, payloadHash, message.issuingClientId)
+        }
     }
 
     // Uses JSON text instead of JsonElement.hashCode(), which is equal for e.g. {"a":"a"} and {"b":"b"}.

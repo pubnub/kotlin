@@ -47,7 +47,7 @@ class EmitMessagesEffectTest {
         // given
         val messagesConsumer = CreateMessagesConsumerImpl()
         val pnMessageResult = PNMessageResult(createBasePubSubResult(), JsonPrimitive(message))
-        val receivedEvent = ReceivedEvent(pnMessageResult, DedupKey(1L, "channel1", 42), "channel1")
+        val receivedEvent = ReceivedEvent(pnMessageResult, DedupKey(1L, "channel1", 42, "client-1"), "channel1")
 
         // when
         EmitMessagesEffect(messagesConsumer, duplicationManager, listOf(receivedEvent, receivedEvent), logConfig).runEffect()

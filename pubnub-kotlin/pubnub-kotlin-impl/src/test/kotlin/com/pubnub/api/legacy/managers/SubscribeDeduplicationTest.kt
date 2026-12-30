@@ -23,6 +23,7 @@ import com.pubnub.api.models.consumer.pubsub.files.PNFileEventResult
 import com.pubnub.api.models.consumer.pubsub.message_actions.PNMessageActionResult
 import com.pubnub.api.models.consumer.pubsub.objects.PNObjectEventResult
 import com.pubnub.api.v2.subscriptions.SubscriptionCursor
+import com.pubnub.api.v2.subscriptions.SubscriptionOptions
 import com.pubnub.internal.PubNubImpl
 import com.pubnub.internal.crypto.encryptString
 import com.pubnub.internal.workers.SubscribeMessageProcessor.Companion.TYPE_DATASYNC
@@ -104,6 +105,30 @@ class SubscribeDeduplicationTest : BaseTest() {
     }
 
     @Test
+    fun `same timetoken, channel and payload from two publishers are both delivered`() {
+        stubReceive(
+            HANDSHAKE_TT,
+            event("m1", publisher = "alice"),
+            event("m1", publisher = "bob"),
+            event("m1", publisher = "alice"),
+            marker(),
+        )
+
+        subscribeAndAwaitMarker("ch1")
+
+        assertEquals(listOf("alice", "bob", "client-1"), listener.messages().map { it.publisher })
+    }
+
+    @Test
+    fun `duplicate without a publisher reaches a client-level listener once`() {
+        stubReceive(HANDSHAKE_TT, event("m1", publisher = null), event("m1", publisher = null), marker())
+
+        subscribeAndAwaitMarker("ch1")
+
+        assertEquals(listOf("m1", MARKER), listener.texts())
+    }
+
+    @Test
     fun `different payloads with an equal Gson hash and the same timetoken are both delivered`() {
         config.dedupOnSubscribe = true
         stubReceive(HANDSHAKE_TT, rawEvent("""{"a":"a"}"""), rawEvent("""{"b":"b"}"""), marker())
@@ -143,6 +168,7 @@ class SubscribeDeduplicationTest : BaseTest() {
                     """{"action":"join","timestamp":1,"uuid":"u","occupancy":1}""",
                     timetoken = 18,
                     channel = "ch1-pnpres",
+                    publisher = null,
                 ),
             )
         stubReceive(HANDSHAKE_TT, *(events + events + marker()).toTypedArray())
@@ -232,6 +258,33 @@ class SubscribeDeduplicationTest : BaseTest() {
 
         assertEquals(listOf("m1", MARKER), subscriptionTexts.toList())
         assertEquals(listOf("m1", MARKER), setTexts.toList())
+    }
+
+    /** A subscription skips a timetoken it already accepted, so only a filter that rejects `alice` lets `bob` through. */
+    @Test
+    fun `same event from two publishers reaches the subscription whose filter rejects the first one`() {
+        stubReceive(
+            HANDSHAKE_TT,
+            event("m1", publisher = "alice"),
+            event("m1", publisher = "bob"),
+            event("m1", publisher = "alice"),
+            marker(),
+        )
+        val publishers = ConcurrentLinkedQueue<String>()
+        val filteredPublishers = ConcurrentLinkedQueue<String>()
+        val subscription = pubnub.channel("ch1").subscription()
+        val filteredSubscription =
+            pubnub.channel("ch1").subscription(
+                SubscriptionOptions.filter { (it as? PNMessageResult)?.publisher == "bob" },
+            )
+        subscription.onMessage = { publishers.add(it.publisher.orEmpty()) }
+        filteredSubscription.onMessage = { filteredPublishers.add(it.publisher.orEmpty()) }
+
+        pubnub.subscriptionSetOf(setOf(subscription, filteredSubscription)).subscribe()
+        Awaitility.await("marker").atMost(5, TimeUnit.SECONDS).until { "client-1" in publishers }
+
+        assertEquals(listOf("alice", "client-1"), publishers.toList())
+        assertEquals(listOf("bob"), filteredPublishers.toList())
     }
 
     /** Accepted trade-off: a repeat is dropped for every listener. The server was seen sending one copy only. */
@@ -421,15 +474,21 @@ class SubscribeDeduplicationTest : BaseTest() {
         timetoken: Long = 10,
         channel: String = "ch1",
         match: String = channel,
-    ) = rawEvent("\"$text\"", timetoken, channel, match)
+        publisher: String? = "client-1",
+    ) = rawEvent("\"$text\"", timetoken, channel, match, publisher = publisher)
 
+    /** A null [publisher] leaves out the `i` field. */
     private fun rawEvent(
         payload: String,
         timetoken: Long = 12,
         channel: String = "ch1",
         match: String = channel,
         type: Int? = null,
-    ) = """{"a":"4","f":0,"i":"client-1","p":{"t":"$timetoken","r":1},"k":"mySubscribeKey","c":"$channel","b":"$match","e":$type,"d":$payload}"""
+        publisher: String? = "client-1",
+    ): String {
+        val issuingClientId = publisher?.let { "\"i\":\"$it\"," }.orEmpty()
+        return """{"a":"4","f":0,$issuingClientId"p":{"t":"$timetoken","r":1},"k":"mySubscribeKey","c":"$channel","b":"$match","e":$type,"d":$payload}"""
+    }
 
     private companion object {
         const val HANDSHAKE_TT = 2

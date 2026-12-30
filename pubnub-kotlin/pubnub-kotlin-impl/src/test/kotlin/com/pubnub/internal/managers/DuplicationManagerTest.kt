@@ -32,32 +32,41 @@ class DuplicationManagerTest {
         payload: String = "\"m\"",
         channel: String? = "ch",
         timetoken: Long? = 1L,
-        publisher: String = "user",
+        publisher: String? = "user",
     ): SubscribeMessage =
         gson.fromJson(
-            """{"c":${gson.toJson(channel)},"i":"$publisher","p":{"t":$timetoken,"r":1},"d":$payload}""",
+            """{"c":${gson.toJson(channel)},"i":${gson.toJson(publisher)},"p":{"t":$timetoken,"r":1},"d":$payload}""",
             SubscribeMessage::class.java,
         )
 
-    private fun key(timetoken: Long) = DedupKey(timetoken, "ch", 0)
+    private fun key(timetoken: Long) = DedupKey(timetoken, "ch", 0, "user")
 
     @Test
-    fun `equal timetoken, channel and payload give an equal key`() {
+    fun `equal timetoken, channel, payload and publisher give an equal key`() {
         assertEquals(manager().keyOf(message()), manager().keyOf(message()))
     }
 
     @Test
-    fun `timetoken, channel and payload are part of the key`() {
+    fun `timetoken, channel, payload and publisher are part of the key`() {
         val key = manager().keyOf(message())
         assertNotEquals(key, manager().keyOf(message(timetoken = 2)))
         assertNotEquals(key, manager().keyOf(message(channel = "ch2")))
         assertNotEquals(key, manager().keyOf(message(payload = "\"m2\"")))
+        assertNotEquals(key, manager().keyOf(message(publisher = "user2")))
     }
 
-    /** Accepted gap, the key follows the shared SDK spec. */
+    /** Differs from the shared SDK spec: two publishers can get the same timetoken on one channel. */
     @Test
-    fun `publisher is not part of the key`() {
-        assertEquals(manager().keyOf(message(publisher = "alice")), manager().keyOf(message(publisher = "bob")))
+    fun `publisher is part of the key`() {
+        assertNotEquals(manager().keyOf(message(publisher = "alice")), manager().keyOf(message(publisher = "bob")))
+    }
+
+    @Test
+    fun `missing publisher is a normal value in the key`() {
+        val key = manager().keyOf(message(publisher = null))
+        assertNotNull(key)
+        assertEquals(key, manager().keyOf(message(publisher = null)))
+        assertNotEquals(key, manager().keyOf(message(publisher = "user")))
     }
 
     @Test
