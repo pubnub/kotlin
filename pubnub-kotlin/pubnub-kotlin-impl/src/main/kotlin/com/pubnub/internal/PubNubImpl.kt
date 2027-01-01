@@ -2291,6 +2291,8 @@ open class PubNubImpl(
         synchronized(lockChannelsAndGroups) {
             channelSubscriptions.clear()
             channelGroupSubscriptions.clear()
+            channelSubscriptionMap.clear()
+            channelGroupSubscriptionMap.clear()
             subscribe.unsubscribeAll()
             presence.leftAll()
         }
