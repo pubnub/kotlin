@@ -23,6 +23,9 @@ import com.pubnub.api.models.consumer.PNStatus
 import com.pubnub.api.models.consumer.pubsub.PNMessageResult
 import com.pubnub.api.models.consumer.pubsub.PNPresenceEventResult
 import com.pubnub.api.retry.RetryConfiguration
+import com.pubnub.api.v2.callbacks.EventEmitter
+import com.pubnub.api.v2.callbacks.EventListener
+import com.pubnub.api.v2.callbacks.StatusListener
 import com.pubnub.internal.PubNubUtil
 import com.pubnub.internal.managers.MapperManager
 import com.pubnub.internal.toCsv
@@ -3343,6 +3346,94 @@ class SubscriptionManagerTest : BaseTest() {
         Awaitility.await()
             .atMost(4, TimeUnit.SECONDS)
             .untilTrue(statusReceived)
+    }
+
+    @Test
+    fun `client subscribed to the same channels after unsubscribeAll starts anew`() {
+        assertStartsAnewAfterUnsubscribeAll(pubnub) {
+            pubnub.subscribe(channels = listOf("ch1"), channelGroups = listOf("cg1"))
+        }
+    }
+
+    @Test
+    fun `subscription set subscribed again after unsubscribeAll starts anew`() {
+        val subscriptionSet = pubnub.subscriptionSetOf(channels = setOf("ch1"), channelGroups = setOf("cg1"))
+        assertStartsAnewAfterUnsubscribeAll(subscriptionSet) { subscriptionSet.subscribe() }
+    }
+
+    /**
+     * @param subscribe subscribes to the channel "ch1" and the channel group "cg1"; called before and after unsubscribeAll
+     */
+    private fun assertStartsAnewAfterUnsubscribeAll(
+        eventEmitter: EventEmitter,
+        subscribe: () -> Unit,
+    ) {
+        val subscribeUrl = urlPathMatching("/v2/subscribe/mySubscribeKey/ch1/0")
+        val connectedCount = AtomicInteger()
+        val messageCount = AtomicInteger()
+        stubFor(
+            get(urlPathMatching("/v2/presence/sub-key/mySubscribeKey/channel/ch1/(heartbeat|leave)"))
+                .willReturn(aResponse().withBody("""{"status": 200, "message": "OK", "service": "Presence"}""")),
+        )
+        stubFor(
+            get(subscribeUrl)
+                .withQueryParam("channel-group", equalTo("cg1"))
+                .withQueryParam("tt", equalTo("0"))
+                .willReturn(aResponse().withBody("""{"t": {"t": "100", "r": 1}, "m": []}""")),
+        )
+        stubFor(
+            get(subscribeUrl)
+                .withQueryParam("channel-group", equalTo("cg1"))
+                .withQueryParam("tt", equalTo("100"))
+                .willReturn(
+                    aResponse().withBody(
+                        """
+                        {
+                          "t": {"t": "200", "r": 1},
+                          "m": [{"c": "ch1", "d": "Message", "p": {"t": "150", "r": 1}}]
+                        }
+                        """.trimIndent(),
+                    ),
+                ),
+        )
+        // a long poll without messages
+        stubFor(
+            get(subscribeUrl)
+                .withQueryParam("channel-group", equalTo("cg1"))
+                .withQueryParam("tt", equalTo("200"))
+                .willReturn(aResponse().withFixedDelay(3_000).withBody("""{"t": {"t": "200", "r": 1}, "m": []}""")),
+        )
+        pubnub.addListener(
+            object : StatusListener {
+                override fun status(
+                    pubnub: PubNub,
+                    status: PNStatus,
+                ) {
+                    if (status.category == PNStatusCategory.PNConnectedCategory) {
+                        connectedCount.incrementAndGet()
+                    }
+                }
+            },
+        )
+        eventEmitter.addListener(
+            object : EventListener {
+                override fun message(
+                    pubnub: PubNub,
+                    result: PNMessageResult,
+                ) {
+                    messageCount.incrementAndGet()
+                }
+            },
+        )
+
+        subscribe()
+        Awaitility.await().atMost(3, TimeUnit.SECONDS).untilAtomic(messageCount, IsEqual.equalTo(1))
+        pubnub.unsubscribeAll()
+        subscribe()
+
+        Awaitility.await().atMost(3, TimeUnit.SECONDS).untilAtomic(messageCount, IsEqual.equalTo(2))
+        assertEquals(2, connectedCount.get())
+        assertEquals(2, findAll(getRequestedFor(subscribeUrl).withQueryParam("tt", equalTo("0"))).size)
     }
 
     @Test
